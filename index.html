@@ -392,7 +392,7 @@
 
     <!-- Bottom Utility & Controls Hint -->
     <div class="utility-row">
-      <span>Keys: ◀ / ▶ or A / D • Space = Nitro</span>
+      <span>Keys: ◀ / ▶ or A / D • Shift = Nitro</span>
       <div style="display: flex; gap: 6px;">
         <button class="mini-btn" id="pauseBtn">Pause</button>
         <button class="mini-btn" id="muteBtn">Sound: ON</button>
@@ -1151,7 +1151,7 @@
         e.preventDefault();
         inputState.right = true;
         rightBtn.classList.add("pressed");
-      } else if (e.key === " " || e.code === "Space" || e.key === "ArrowUp" || e.key === "w" || e.key === "W") {
+      } else if (e.key === "Shift" || e.code === "ShiftLeft" || e.code === "ShiftRight" || e.key === "ArrowUp" || e.key === "w" || e.key === "W") {
         e.preventDefault();
         if (!inputState.boost && gameRunning) playBoostSound();
         inputState.boost = true;
@@ -1168,7 +1168,7 @@
         e.preventDefault();
         inputState.right = false;
         rightBtn.classList.remove("pressed");
-      } else if (e.key === " " || e.code === "Space" || e.key === "ArrowUp" || e.key === "w" || e.key === "W") {
+      } else if (e.key === "Shift" || e.code === "ShiftLeft" || e.code === "ShiftRight" || e.key === "ArrowUp" || e.key === "w" || e.key === "W") {
         e.preventDefault();
         inputState.boost = false;
         boostBtn.classList.remove("pressed");
