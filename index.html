@@ -1117,6 +1117,9 @@
 
     function startNewRace() {
       initAudio();
+      if (document.activeElement && typeof document.activeElement.blur === "function") {
+        document.activeElement.blur();
+      }
       startOverlay.classList.add("hidden");
       gameOverOverlay.classList.add("hidden");
       resetGame();
@@ -1141,12 +1144,15 @@
     // Keyboard controls
     window.addEventListener("keydown", (e) => {
       if (e.key === "ArrowLeft" || e.key === "a" || e.key === "A") {
+        e.preventDefault();
         inputState.left = true;
         leftBtn.classList.add("pressed");
       } else if (e.key === "ArrowRight" || e.key === "d" || e.key === "D") {
+        e.preventDefault();
         inputState.right = true;
         rightBtn.classList.add("pressed");
-      } else if (e.key === " " || e.key === "ArrowUp" || e.key === "w" || e.key === "W") {
+      } else if (e.key === " " || e.code === "Space" || e.key === "ArrowUp" || e.key === "w" || e.key === "W") {
+        e.preventDefault();
         if (!inputState.boost && gameRunning) playBoostSound();
         inputState.boost = true;
         boostBtn.classList.add("pressed");
@@ -1155,15 +1161,27 @@
 
     window.addEventListener("keyup", (e) => {
       if (e.key === "ArrowLeft" || e.key === "a" || e.key === "A") {
+        e.preventDefault();
         inputState.left = false;
         leftBtn.classList.remove("pressed");
       } else if (e.key === "ArrowRight" || e.key === "d" || e.key === "D") {
+        e.preventDefault();
         inputState.right = false;
         rightBtn.classList.remove("pressed");
-      } else if (e.key === " " || e.key === "ArrowUp" || e.key === "w" || e.key === "W") {
+      } else if (e.key === " " || e.code === "Space" || e.key === "ArrowUp" || e.key === "w" || e.key === "W") {
+        e.preventDefault();
         inputState.boost = false;
         boostBtn.classList.remove("pressed");
       }
+    });
+
+    window.addEventListener("blur", () => {
+      inputState.left = false;
+      inputState.right = false;
+      inputState.boost = false;
+      leftBtn.classList.remove("pressed");
+      rightBtn.classList.remove("pressed");
+      boostBtn.classList.remove("pressed");
     });
 
     // Hold-button binding for mouse & touch
