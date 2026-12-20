@@ -787,508 +787,166 @@
         return { roadLeft, roadRight, roadWidth, laneWidth };
       }
 
+      // Pseudo-3D perspective projection helper (maps 2D road coordinates into a vanishing-point 3D highway view)
+      function projectRoadPoint(worldX, worldY) {
+        const { roadLeft, roadRight, roadWidth } = getRoadBounds();
+        const horizonY = stageHeight * 0.24;
+        const bottomY = stageHeight;
+        const depthT = Math.max(0, Math.min(1.2, worldY / Math.max(1, stageHeight)));
+        // Perspective curve: compresses near the horizon, widens toward the camera
+        const persp = Math.pow(depthT, 1.38);
+        const screenY = horizonY + (bottomY - horizonY) * persp;
+
+        const topRoadWidth = roadWidth * 0.26;
+        const currentRoadWidth = topRoadWidth + (roadWidth - topRoadWidth) * persp;
+        const roadCenter = (roadLeft + roadRight) * 0.5;
+        const normX = (worldX - roadCenter) / Math.max(1, roadWidth * 0.5);
+        const screenX = roadCenter + normX * (currentRoadWidth * 0.5);
+        const scale = 0.26 + 0.78 * persp;
+
+        return { x: screenX, y: screenY, scale, persp };
+      }
+
       function resizeCanvas() {
-        if (!stageWrap || !canvas) return;
-        const rect = stageWrap.getBoundingClientRect();
-        stageWidth = Math.max(260, Math.floor(rect.width));
-        stageHeight = Math.max(240, Math.floor(rect.height));
-        const dpr = Math.min(window.devicePixelRatio || 1, 2);
-        canvas.width = Math.floor(stageWidth * dpr);
-        canvas.height = Math.floor(stageHeight * dpr);
-        ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
-
-        player.y = stageHeight - player.h - 24;
-        const { roadLeft, roadRight } = getRoadBounds();
-        if (gameState === "menu") {
-          player.x = stageWidth * 0.5 - player.w * 0.5;
-        } else {
-          player.x = Math.max(roadLeft + 6, Math.min(roadRight - player.w - 6, player.x));
-        }
-      }
-
-      function updateHud() {
-        if (hudScore) hudScore.textContent = Math.floor(score).toLocaleString();
-        if (hudBest) hudBest.textContent = Math.floor(bestScore).toLocaleString();
-        if (hudCoins) hudCoins.textContent = totalCoins.toLocaleString();
-        if (hudPurpleCoins) hudPurpleCoins.textContent = totalUpgradeCoins.toLocaleString();
-        if (hudNitroPct) hudNitroPct.textContent = `${Math.round(nitro)}%`;
-        if (hudNitroBar) hudNitroBar.style.width = `${Math.max(0, Math.min(100, nitro))}%`;
-      }
-
-      function updateSpeedometer(effectiveRoadSpeed) {
-        if (!speedReadout) return;
-        const kmh = Math.max(0, Math.round(effectiveRoadSpeed * 0.34));
-        speedReadout.textContent = kmh.toLocaleString();
-      }
-
-      function hideAllOverlays() {
-        if (startOverlay) startOverlay.classList.add("hidden");
-        if (shopOverlay) shopOverlay.classList.add("hidden");
-        if (upgradeOverlay) upgradeOverlay.classList.add("hidden");
-        if (gameOverOverlay) gameOverOverlay.classList.add("hidden");
-      }
-
-      function openMainMenu() {
-        gameState = "menu";
-        trafficCars = [];
-        coins = [];
-        particles = [];
-        floatingPopups = [];
-        input.left = false;
-        input.right = false;
-        input.up = false;
-        input.down = false;
-        input.nitro = false;
-        hideAllOverlays();
-        if (startOverlay) startOverlay.classList.remove("hidden");
-        updateHud();
-      }
-
-      function startRace() {
-        ensureAudio();
-        gameState = "playing";
-        score = 0;
-        runCoins = 0;
-        runUpgradeCoins = 0;
-        nitro = 100;
-        baseSpeed = 270;
-        throttleSpeedOffset = 0;
-        currentGear = 1;
-        shiftPauseTimer = 0;
-        trafficSpawnTimer = 0.6;
-        coinSpawnTimer = 1.0;
-
-        trafficCars = [];
-        coins = [];
-        particles = [];
-        floatingPopups = [];
-
-        player.x = stageWidth * 0.5 - player.w * 0.5;
-        player.y = stageHeight - player.h - 24;
-        player.tilt = 0;
-
-        hideAllOverlays();
-        updateHud();
-      }
-
-      function triggerGameOver(reasonText) {
-        if (gameState === "gameover") return;
-        gameState = "gameover";
-        input.left = false;
-        input.right = false;
-        input.up = false;
-        input.down = false;
-        input.nitro = false;
-        playCrashSound();
-
-        const finalVal = Math.floor(score);
-        if (finalVal > bestScore) {
-          bestScore = finalVal;
-          saveStoredInt("neon_racer_best", bestScore);
-        }
-
-        for (let i = 0; i < 28; i++) {
-          const angle = Math.random() * Math.PI * 2;
-          const spd = 70 + Math.random() * 220;
-          particles.push({
-            x: player.x + player.w * 0.5,
-            y: player.y + player.h * 0.5,
-            vx: Math.cos(angle) * spd,
-            vy: Math.sin(angle) * spd,
-            life: 0.45 + Math.random() * 0.35,
-            maxLife: 0.8,
-            color: i % 2 === 0 ? "#f97316" : "#facc15",
-            size: 3 + Math.random() * 4
-          });
-        }
-
-        if (crashReason) crashReason.textContent = reasonText || "Hit oncoming traffic";
-        if (finalScore) finalScore.textContent = finalVal.toLocaleString();
-        if (finalBest) finalBest.textContent = bestScore.toLocaleString();
-        if (finalCoins) finalCoins.textContent = totalCoins.toLocaleString();
-        if (runGoldEarned) runGoldEarned.textContent = `+${runCoins} this run`;
-        if (finalPurpleCoins) finalPurpleCoins.textContent = totalUpgradeCoins.toLocaleString();
-        if (runPurpleEarned) runPurpleEarned.textContent = `+${runUpgradeCoins} this run`;
-
-        updateHud();
-        hideAllOverlays();
-        if (gameOverOverlay) gameOverOverlay.classList.remove("hidden");
-      }
-
-      function rectsOverlap(a, b, pad = 4) {
-        return (
-          a.x + pad < b.x + b.w - pad &&
-          a.x + a.w - pad > b.x + pad &&
-          a.y + pad < b.y + b.h - pad &&
-          a.y + a.h - pad > b.y + pad
-        );
-      }
-
-      function coinOverlapsTraffic(x, y, r, margin = 12) {
-        const box = {
-          x: x - r - margin,
-          y: y - r - margin,
-          w: (r + margin) * 2,
-          h: (r + margin) * 2
-        };
-        return trafficCars.some((car) => rectsOverlap(box, car, 0));
-      }
-
-      function spawnTrafficCar() {
-        const { roadLeft, laneWidth } = getRoadBounds();
-        const lane = Math.floor(Math.random() * LANE_COUNT);
-        const w = 36;
-        const h = 66;
-        const x = roadLeft + laneWidth * (lane + 0.5) - w * 0.5;
-        const y = -h - 20;
-
-        // Avoid spawning on top of an existing car near the top
-        const blocked = trafficCars.some((c) => Math.abs(c.x - x) < w && c.y < 130);
-        if (blocked) return;
-
-        const palettes = [
-          { body: "#e11d48", accent: "#fda4af" },
-          { body: "#2563eb", accent: "#93c5fd" },
-          { body: "#d97706", accent: "#fcd34d" },
-          { body: "#475569", accent: "#cbd5e1" },
-          { body: "#059669", accent: "#6ee7b7" }
-        ];
-        const style = palettes[Math.floor(Math.random() * palettes.length)];
-
-        trafficCars.push({
-          x,
-          y,
-          w,
-          h,
-          speedFactor: 0.42 + Math.random() * 0.24,
-          body: style.body,
-          accent: style.accent,
-          nearMissed: false
-        });
-      }
-
-      function spawnCoinLine() {
-        const { roadLeft, laneWidth } = getRoadBounds();
-        const count = 3 + Math.floor(Math.random() * 3);
-
-        const candidateLanes = [0, 1, 2, 3];
-        for (let i = candidateLanes.length - 1; i > 0; i--) {
-          const j = Math.floor(Math.random() * (i + 1));
-          [candidateLanes[i], candidateLanes[j]] = [candidateLanes[j], candidateLanes[i]];
-        }
-
-        let lane = candidateLanes[0];
-        for (const candidate of candidateLanes) {
-          const cx = roadLeft + laneWidth * (candidate + 0.5);
-          const hasClearance = Array.from({ length: count + 1 }, (_, i) => -30 - i * 38)
-            .every((yPos) => !coinOverlapsTraffic(cx, yPos, 12, 16));
-          if (hasClearance) {
-            lane = candidate;
-            break;
-          }
-        }
-
-        const cx = roadLeft + laneWidth * (lane + 0.5);
-        for (let i = 0; i < count; i++) {
-          const yPos = -30 - i * 38;
-          if (!coinOverlapsTraffic(cx, yPos, 10, 10)) {
-            coins.push({
-              x: cx,
-              y: yPos,
-              r: 10,
-              spinPhase: i * 0.6,
-              isUpgradeCoin: false
-            });
-          }
-        }
-
-        // Special Upgrade Coin at the end of the coin chain 75% of the time
-        if (Math.random() < 0.75) {
-          const upgY = -30 - count * 38;
-          if (!coinOverlapsTraffic(cx, upgY, 12, 10)) {
-            coins.push({
-              x: cx,
-              y: upgY,
-              r: 12,
-              spinPhase: count * 0.6,
-              isUpgradeCoin: true
-            });
-          }
-        }
-
-        // Occasional extra Upgrade Coin in another clear lane
-        if (Math.random() < 0.35) {
-          const extraLane = (lane + 1 + Math.floor(Math.random() * (LANE_COUNT - 1))) % LANE_COUNT;
-          const extraX = roadLeft + laneWidth * (extraLane + 0.5);
-          const extraY = -55 - Math.floor(count / 2) * 38;
-          if (!coinOverlapsTraffic(extraX, extraY, 12, 10)) {
-            coins.push({
-              x: extraX,
-              y: extraY,
-              r: 12,
-              spinPhase: Math.random() * Math.PI,
-              isUpgradeCoin: true
-            });
-          }
-        }
-      }
-
-      function addPopup(x, y, text, color) {
-        floatingPopups.push({
-          x,
-          y,
-          text,
-          color,
-          life: 0.75
-        });
-      }
-
-      function update(dt) {
-        // Update particles & floating popups in all states
-        particles.forEach((p) => {
-          p.x += p.vx * dt;
-          p.y += p.vy * dt;
-          p.life -= dt;
-        });
-        particles = particles.filter((p) => p.life > 0);
-
-        floatingPopups.forEach((f) => {
-          f.y -= 42 * dt;
-          f.life -= dt;
-        });
-        floatingPopups = floatingPopups.filter((f) => f.life > 0);
-
-        // Menu showcase mode: cruise smoothly down the middle of an open road with no traffic or coins
-        if (gameState === "menu") {
-          const demoSpeed = 240;
-          roadScroll = (roadScroll + demoSpeed * dt) % 80;
-          player.y = stageHeight - player.h - 24;
-          const centerTargetX = stageWidth * 0.5 - player.w * 0.5;
-          player.x += (centerTargetX - player.x) * Math.min(1, dt * 8);
-          player.tilt *= 0.85;
-          updateSpeedometer(demoSpeed);
-          return;
-        }
-
-        if (gameState !== "playing") {
-          updateSpeedometer(0);
-          return;
-        }
-
-        // Progressive speed increase over time + Engine & Acceleration Upgrades + W/S throttle & hidden transmission shifts
-        const engineSpeedMult = 1 + upgrades.engine * 0.06;
-        const accelUpgradeMult = 1 + upgrades.acceleration * 0.28;
-        baseSpeed = Math.min(620, baseSpeed + dt * 7.5 * (1 + upgrades.acceleration * 0.14));
-
-        const accelInput = (input.up ? 1 : 0) - (input.down ? 1 : 0);
-        const targetOffset = accelInput > 0 ? 175 : accelInput < 0 ? -155 : 0;
-
-        // Hidden gear calculation based on forward pace (1st through 5th gear)
-        const rawPace = baseSpeed + throttleSpeedOffset;
-        const targetGear = Math.min(5, Math.max(1, Math.floor((rawPace - 160) / 115) + 1));
-
-        // Transmission upgrade makes upshifts faster and smoother (0.42s lag at Lv.0 -> 0.03s seamless at Lv.5)
-        const shiftDuration = Math.max(0.03, 0.42 - upgrades.transmission * 0.078);
-        const shiftSmoothness = 0.35 + upgrades.transmission * 0.13;
-
-        if (targetGear !== currentGear) {
-          if (targetGear > currentGear) {
-            shiftPauseTimer = shiftDuration;
-          }
-          currentGear = targetGear;
-        }
-
-        if (shiftPauseTimer > 0) {
-          shiftPauseTimer = Math.max(0, shiftPauseTimer - dt);
-          const shiftAccelScale = accelInput > 0 ? accelUpgradeMult : 1.0;
-          throttleSpeedOffset += (targetOffset - throttleSpeedOffset) * Math.min(1, dt * 1.4 * shiftSmoothness * shiftAccelScale);
-        } else {
-          const responseRate = accelInput > 0
-            ? (3.2 + upgrades.transmission * 0.65) * accelUpgradeMult
-            : accelInput < 0
-              ? (3.4 + upgrades.tires * 0.45)
-              : 2.2;
-          throttleSpeedOffset += (targetOffset - throttleSpeedOffset) * Math.min(1, dt * responseRate);
-        }
-
-        const shiftTorqueFactor = shiftPauseTimer > 0 ? (0.86 + upgrades.transmission * 0.028) : 1.0;
-
-        // Nitro boost state (Shift key or Nitro button)
-        const wantsNitro = input.nitro && nitro > 1;
-        if (wantsNitro) {
-          const drainRate = Math.max(14, 30 - upgrades.transmission * 2.5);
-          nitro = Math.max(0, nitro - drainRate * dt);
-        } else {
-          const rechargeRate = 11 + upgrades.transmission * 2.2;
-          nitro = Math.min(100, nitro + rechargeRate * dt);
-        }
-
-        const nitroBoostMult = 1.62 + upgrades.transmission * 0.06;
-        const speedMult = (wantsNitro ? nitroBoostMult : 1.0) * engineSpeedMult * shiftTorqueFactor;
-        const pointsMult = (wantsNitro ? 2.0 : 1.0) * (1 + upgrades.engine * 0.12);
-        const effectiveRoadSpeed = Math.max(140, (baseSpeed + throttleSpeedOffset) * speedMult);
-
-        updateSpeedometer(effectiveRoadSpeed);
-        roadScroll = (roadScroll + effectiveRoadSpeed * dt) % 80;
-        score += effectiveRoadSpeed * 0.055 * pointsMult * dt;
-
-        // Steering with Tire Upgrade grip
-        const steerDir = (input.right ? 1 : 0) - (input.left ? 1 : 0);
-        const steerSpeed = 290 + upgrades.tires * 32;
-        player.x += steerDir * steerSpeed * dt;
-        player.tilt += (steerDir * 0.16 - player.tilt) * Math.min(1, dt * 14);
-
-        const { roadLeft, roadRight } = getRoadBounds();
-        if (player.x < roadLeft + 4) {
-          player.x = roadLeft + 4;
-        } else if (player.x + player.w > roadRight - 4) {
-          player.x = roadRight - 4 - player.w;
-        }
-
-        // Nitro exhaust particles
-        if (wantsNitro && Math.random() < 0.85) {
-          particles.push({
-            x: player.x + player.w * 0.5 + (Math.random() - 0.5) * 12,
-            y: player.y + player.h,
-            vx: (Math.random() - 0.5) * 35,
-            vy: 120 + Math.random() * 90,
-            life: 0.24,
-            maxLife: 0.24,
-            color: Math.random() < 0.5 ? "#c084fc" : "#38bdf8",
-            size: 4 + Math.random() * 3
-          });
-        }
-
-        // Spawners
-        trafficSpawnTimer -= dt;
-        if (trafficSpawnTimer <= 0) {
-          spawnTrafficCar();
-          const paceFactor = Math.max(0.45, 1.15 - (baseSpeed - 270) / 520);
-          trafficSpawnTimer = paceFactor * (0.75 + Math.random() * 0.5);
-        }
-
-        coinSpawnTimer -= dt;
-        if (coinSpawnTimer <= 0) {
-          spawnCoinLine();
-          coinSpawnTimer = 1.65 + Math.random() * 0.85;
-        }
-
-        // Update traffic cars
-        for (let i = trafficCars.length - 1; i >= 0; i--) {
-          const car = trafficCars[i];
-          car.y += (effectiveRoadSpeed - baseSpeed * car.speedFactor) * dt;
-
-          if (rectsOverlap(player, car, 5)) {
-            triggerGameOver("Crashed into traffic!");
-            return;
-          }
-
-          // Near-miss bonus
-          if (!car.nearMissed && car.y > player.y + player.h * 0.5) {
-            const dx = Math.abs((car.x + car.w * 0.5) - (player.x + player.w * 0.5));
-            if (dx < player.w + 26) {
-              car.nearMissed = true;
-              score += 35;
-              nitro = Math.min(100, nitro + 8);
-              addPopup(player.x + player.w * 0.5, player.y - 8, "NEAR MISS +35", "#38bdf8");
-            }
-          }
-
-          if (car.y > stageHeight + 90) {
-            trafficCars.splice(i, 1);
-          }
-        }
-
-        // Update coins
-        const playerCenterX = player.x + player.w * 0.5;
-        const playerCenterY = player.y + player.h * 0.5;
-
-        for (let i = coins.length - 1; i >= 0; i--) {
-          const c = coins[i];
-          c.y += effectiveRoadSpeed * dt;
-          c.spinPhase += dt * 6;
-
-          const dist = Math.hypot(c.x - playerCenterX, c.y - playerCenterY);
-          if (dist < c.r + 24) {
-            if (c.isUpgradeCoin) {
-              runUpgradeCoins += 1;
-              totalUpgradeCoins += 1;
-              saveStoredInt("neon_racer_upgrade_coins", totalUpgradeCoins);
-              score += 100;
-              nitro = Math.min(100, nitro + 25);
-              playCoinSound(true);
-              addPopup(c.x, c.y, "+1 UPGRADE COIN", "#d8b4fe");
-            } else {
-              runCoins += 1;
-              totalCoins += 1;
-              saveStoredInt("neon_racer_coins", totalCoins);
-              score += 20;
-              nitro = Math.min(100, nitro + 5);
-              playCoinSound(false);
-              addPopup(c.x, c.y, "+1 COIN", "#fde047");
-            }
-            coins.splice(i, 1);
-            continue;
-          }
-
-          if (c.y > stageHeight + 40) {
-            coins.splice(i, 1);
-          }
-        }
-
-        updateHud();
-      }
-
+// ... existing code ... -->
       function drawCar(x, y, w, h, bodyColor, accentColor, tilt = 0, isPlayer = false) {
+        const centerProj = projectRoadPoint(x + w * 0.5, y + h * 0.5);
+        const sx = centerProj.x;
+        const sy = centerProj.y;
+        const sc = centerProj.scale;
+        const sw = w * sc * 1.18;
+        const sh = h * sc * 0.92;
+
         ctx.save();
-        ctx.translate(x + w * 0.5, y + h * 0.5);
-        ctx.rotate(tilt);
+        ctx.translate(sx, sy);
+        ctx.rotate(tilt * 0.85);
+
+        // Ground contact shadow for 3D depth
+        ctx.fillStyle = "rgba(2, 6, 23, 0.62)";
+        ctx.beginPath();
+        ctx.ellipse(0, sh * 0.14, sw * 0.62, sh * 0.54, 0, 0, Math.PI * 2);
+        ctx.fill();
 
         if (isPlayer) {
           ctx.shadowColor = selectedPaint.glow;
-          ctx.shadowBlur = 18;
+          ctx.shadowBlur = 22 * sc;
         }
 
-        // Tires
-        ctx.fillStyle = "#090d16";
-        ctx.fillRect(-w * 0.5 - 3, -h * 0.34, 4, 14);
-        ctx.fillRect(w * 0.5 - 1, -h * 0.34, 4, 14);
-        ctx.fillRect(-w * 0.5 - 3, h * 0.16, 4, 14);
-        ctx.fillRect(w * 0.5 - 1, h * 0.16, 4, 14);
-
-        // Main chassis
-        ctx.fillStyle = bodyColor;
+        // 3D Tire arches & wide rear tires
+        ctx.fillStyle = "#070b14";
+        const wheelW = Math.max(3, 5.5 * sc);
+        const wheelH = Math.max(7, 15 * sc);
         ctx.beginPath();
-        ctx.roundRect(-w * 0.5, -h * 0.5, w, h, 9);
+        ctx.roundRect(-sw * 0.54, -sh * 0.34, wheelW, wheelH, 2);
+        ctx.roundRect(sw * 0.54 - wheelW, -sh * 0.34, wheelW, wheelH, 2);
+        ctx.roundRect(-sw * 0.56, sh * 0.12, wheelW * 1.15, wheelH * 1.1, 2);
+        ctx.roundRect(sw * 0.56 - wheelW * 1.15, sh * 0.12, wheelW * 1.15, wheelH * 1.1, 2);
+        ctx.fill();
+
+        // Lower 3D skirt / body base (darker shaded side extrusion)
+        ctx.fillStyle = "#0f172a";
+        ctx.beginPath();
+        ctx.roundRect(-sw * 0.5, -sh * 0.48 + 3 * sc, sw, sh * 0.98, 10 * sc);
+        ctx.fill();
+
+        // Main sculpted aerodynamic body with vertical metallic gradient
+        const bodyGrad = ctx.createLinearGradient(-sw * 0.5, -sh * 0.5, sw * 0.5, sh * 0.5);
+        bodyGrad.addColorStop(0, accentColor);
+        bodyGrad.addColorStop(0.28, bodyColor);
+        bodyGrad.addColorStop(0.75, bodyColor);
+        bodyGrad.addColorStop(1, "#090d16");
+        ctx.fillStyle = bodyGrad;
+        ctx.beginPath();
+        ctx.roundRect(-sw * 0.49, -sh * 0.5, sw * 0.98, sh * 0.96, 10 * sc);
         ctx.fill();
 
         ctx.shadowBlur = 0;
 
-        // Racing stripe / hood accent
+        // Side mirrors
+        ctx.fillStyle = bodyColor;
+        ctx.fillRect(-sw * 0.58, -sh * 0.16, sw * 0.11, 4 * sc);
+        ctx.fillRect(sw * 0.47, -sh * 0.16, sw * 0.11, 4 * sc);
+
+        // Hood center twin racing stripes & sculpted hood vents
         ctx.fillStyle = accentColor;
+        ctx.globalAlpha = 0.85;
+        ctx.fillRect(-sw * 0.13, -sh * 0.47, sw * 0.09, sh * 0.28);
+        ctx.fillRect(sw * 0.04, -sh * 0.47, sw * 0.09, sh * 0.28);
+        ctx.globalAlpha = 1;
+
+        // Sloped 3D windshield (panoramic dark glass with sky reflection)
+        const glassGrad = ctx.createLinearGradient(0, -sh * 0.26, 0, sh * 0.02);
+        glassGrad.addColorStop(0, "#38bdf8");
+        glassGrad.addColorStop(0.22, "#0f172a");
+        glassGrad.addColorStop(1, "#020617");
+        ctx.fillStyle = glassGrad;
         ctx.beginPath();
-        ctx.roundRect(-w * 0.24, -h * 0.44, w * 0.48, h * 0.86, 5);
+        ctx.moveTo(-sw * 0.34, -sh * 0.24);
+        ctx.lineTo(sw * 0.34, -sh * 0.24);
+        ctx.lineTo(sw * 0.4, -sh * 0.03);
+        ctx.lineTo(-sw * 0.4, -sh * 0.03);
+        ctx.closePath();
         ctx.fill();
 
-        // Windshield & rear glass
-        ctx.fillStyle = "#0f172a";
+        // Raised 3D roof cabin
+        const roofGrad = ctx.createLinearGradient(0, -sh * 0.04, 0, sh * 0.2);
+        roofGrad.addColorStop(0, accentColor);
+        roofGrad.addColorStop(1, bodyColor);
+        ctx.fillStyle = roofGrad;
         ctx.beginPath();
-        ctx.roundRect(-w * 0.34, -h * 0.22, w * 0.68, h * 0.22, 4);
+        ctx.roundRect(-sw * 0.33, -sh * 0.03, sw * 0.66, sh * 0.23, 6 * sc);
         ctx.fill();
 
+        // Rear sloped glass
+        ctx.fillStyle = "#090d16";
         ctx.beginPath();
-        ctx.roundRect(-w * 0.3, h * 0.12, w * 0.6, h * 0.16, 3);
+        ctx.moveTo(-sw * 0.34, sh * 0.19);
+        ctx.lineTo(sw * 0.34, sh * 0.19);
+        ctx.lineTo(sw * 0.29, sh * 0.33);
+        ctx.lineTo(-sw * 0.29, sh * 0.33);
+        ctx.closePath();
         ctx.fill();
 
-        // Headlights / taillights
+        // Carbon-fiber GT rear wing / spoiler
+        ctx.fillStyle = "#020617";
+        ctx.beginPath();
+        ctx.roundRect(-sw * 0.52, sh * 0.36, sw * 1.04, 5.5 * sc, 2 * sc);
+        ctx.fill();
+        ctx.fillStyle = accentColor;
+        ctx.fillRect(-sw * 0.48, sh * 0.37, sw * 0.96, 1.5 * sc);
+
+        // Headlight beams or 3D LED taillights
         if (isPlayer) {
-          ctx.fillStyle = "#fef08a";
-          ctx.fillRect(-w * 0.36, -h * 0.48, 7, 3);
-          ctx.fillRect(w * 0.36 - 7, -h * 0.48, 7, 3);
-        } else {
+          // Forward headlight cones onto the asphalt
+          const beamGrad = ctx.createLinearGradient(0, -sh * 0.5, 0, -sh * 1.65);
+          beamGrad.addColorStop(0, "rgba(254, 249, 195, 0.34)");
+          beamGrad.addColorStop(1, "rgba(254, 249, 195, 0)");
+          ctx.fillStyle = beamGrad;
+          ctx.beginPath();
+          ctx.moveTo(-sw * 0.4, -sh * 0.48);
+          ctx.lineTo(-sw * 0.85, -sh * 1.65);
+          ctx.lineTo(sw * 0.85, -sh * 1.65);
+          ctx.lineTo(sw * 0.4, -sh * 0.48);
+          ctx.closePath();
+          ctx.fill();
+
+          // LED headlights
+          ctx.fillStyle = "#fef9c3";
+          ctx.fillRect(-sw * 0.4, -sh * 0.49, 8 * sc, 3 * sc);
+          ctx.fillRect(sw * 0.4 - 8 * sc, -sh * 0.49, 8 * sc, 3 * sc);
+
+          // Glowing red rear LED bar
+          ctx.shadowColor = "#f43f5e";
+          ctx.shadowBlur = 10 * sc;
           ctx.fillStyle = "#fb7185";
-          ctx.fillRect(-w * 0.36, h * 0.45, 7, 3);
-          ctx.fillRect(w * 0.36 - 7, h * 0.45, 7, 3);
+          ctx.fillRect(-sw * 0.42, sh * 0.43, sw * 0.84, 3 * sc);
+        } else {
+          // Traffic car glowing taillights & rear diffuser
+          ctx.shadowColor = "#ef4444";
+          ctx.shadowBlur = 9 * sc;
+          ctx.fillStyle = "#ff2e55";
+          ctx.fillRect(-sw * 0.42, sh * 0.42, 9 * sc, 3.5 * sc);
+          ctx.fillRect(sw * 0.42 - 9 * sc, sh * 0.42, 9 * sc, 3.5 * sc);
         }
 
         ctx.restore();
@@ -1297,86 +955,179 @@
       function render() {
         ctx.clearRect(0, 0, stageWidth, stageHeight);
 
-        // Grass / shoulder backdrop
-        ctx.fillStyle = "#09111e";
-        ctx.fillRect(0, 0, stageWidth, stageHeight);
+        const horizonY = stageHeight * 0.24;
+        const { roadLeft, roadRight, roadWidth } = getRoadBounds();
+        const roadCenter = (roadLeft + roadRight) * 0.5;
+        const topRoadWidth = roadWidth * 0.26;
+        const topLeft = roadCenter - topRoadWidth * 0.5;
+        const topRight = roadCenter + topRoadWidth * 0.5;
 
-        const { roadLeft, roadRight, roadWidth, laneWidth } = getRoadBounds();
+        // 1. Cyber Horizon Sky & Distant Synthwave Cityscape
+        const skyGrad = ctx.createLinearGradient(0, 0, 0, horizonY);
+        skyGrad.addColorStop(0, "#050811");
+        skyGrad.addColorStop(0.65, "#111936");
+        skyGrad.addColorStop(1, "#311042");
+        ctx.fillStyle = skyGrad;
+        ctx.fillRect(0, 0, stageWidth, horizonY + 2);
 
-        // Asphalt surface
-        const roadGrad = ctx.createLinearGradient(roadLeft, 0, roadRight, 0);
-        roadGrad.addColorStop(0, "#111827");
-        roadGrad.addColorStop(0.5, "#1e293b");
-        roadGrad.addColorStop(1, "#111827");
-        ctx.fillStyle = roadGrad;
-        ctx.fillRect(roadLeft, 0, roadWidth, stageHeight);
+        // Glowing horizon sun / atmospheric halo
+        const sunGrad = ctx.createRadialGradient(roadCenter, horizonY, 4, roadCenter, horizonY, stageWidth * 0.36);
+        sunGrad.addColorStop(0, "rgba(232, 121, 249, 0.55)");
+        sunGrad.addColorStop(0.45, "rgba(56, 189, 248, 0.22)");
+        sunGrad.addColorStop(1, "rgba(15, 23, 42, 0)");
+        ctx.fillStyle = sunGrad;
+        ctx.fillRect(0, 0, stageWidth, horizonY);
 
-        // Neon shoulder lines
-        ctx.fillStyle = "#06b6d4";
-        ctx.fillRect(roadLeft - 3, 0, 3, stageHeight);
-        ctx.fillStyle = "#a855f7";
-        ctx.fillRect(roadRight, 0, 3, stageHeight);
+        // Distant skyline silhouettes on the horizon
+        ctx.fillStyle = "#080c18";
+        const buildingPattern = [26, 42, 18, 52, 30, 46, 22, 38, 48, 28, 35, 20];
+        const bWidth = stageWidth / buildingPattern.length;
+        buildingPattern.forEach((bh, idx) => {
+          const bx = idx * bWidth;
+          ctx.fillRect(bx, horizonY - bh * 0.65, bWidth - 2, bh * 0.65);
+        });
 
-        // Dashed lane dividers
-        ctx.strokeStyle = "rgba(226, 232, 240, 0.32)";
-        ctx.lineWidth = 3;
-        ctx.setLineDash([28, 28]);
-        ctx.lineDashOffset = -roadScroll;
+        // 2. Ground / Side Terrain below horizon
+        const groundGrad = ctx.createLinearGradient(0, horizonY, 0, stageHeight);
+        groundGrad.addColorStop(0, "#090f1d");
+        groundGrad.addColorStop(1, "#050912");
+        ctx.fillStyle = groundGrad;
+        ctx.fillRect(0, horizonY, stageWidth, stageHeight - horizonY);
 
-        for (let lane = 1; lane < LANE_COUNT; lane++) {
-          const lx = roadLeft + lane * laneWidth;
-          ctx.beginPath();
-          ctx.moveTo(lx, -60);
-          ctx.lineTo(lx, stageHeight + 60);
-          ctx.stroke();
+        // Moving 3D roadside light pylons / grid lines for strong speed sensation
+        const pylonSteps = 8;
+        for (let i = 0; i < pylonSteps; i++) {
+          const rawY = ((i * (stageHeight / pylonSteps) + roadScroll * 2.4) % stageHeight);
+          const pLeft = projectRoadPoint(roadLeft - 14, rawY);
+          const pRight = projectRoadPoint(roadRight + 14, rawY);
+          if (pLeft.y > horizonY + 2) {
+            const postH = 26 * pLeft.scale;
+            const postW = Math.max(2, 3.5 * pLeft.scale);
+            ctx.fillStyle = "rgba(6, 182, 212, 0.45)";
+            ctx.fillRect(pLeft.x - postW, pLeft.y - postH, postW, postH);
+            ctx.fillStyle = "#67e8f9";
+            ctx.fillRect(pLeft.x - postW, pLeft.y - postH, postW * 1.6, 2.5 * pLeft.scale);
+
+            ctx.fillStyle = "rgba(168, 85, 247, 0.45)";
+            ctx.fillRect(pRight.x, pRight.y - postH, postW, postH);
+            ctx.fillStyle = "#e879f9";
+            ctx.fillRect(pRight.x - postW * 0.6, pRight.y - postH, postW * 1.6, 2.5 * pRight.scale);
+          }
         }
-        ctx.setLineDash([]);
 
-        // Coins
+        // 3. 3D Perspective Trapezoid Highway Asphalt
+        const roadGrad = ctx.createLinearGradient(0, horizonY, 0, stageHeight);
+        roadGrad.addColorStop(0, "#0f172a");
+        roadGrad.addColorStop(0.35, "#172033");
+        roadGrad.addColorStop(1, "#1e293b");
+        ctx.fillStyle = roadGrad;
+        ctx.beginPath();
+        ctx.moveTo(topLeft, horizonY);
+        ctx.lineTo(topRight, horizonY);
+        ctx.lineTo(roadRight, stageHeight);
+        ctx.lineTo(roadLeft, stageHeight);
+        ctx.closePath();
+        ctx.fill();
+
+        // 3D Raised Neon Guardrails along left & right edges
+        ctx.strokeStyle = "#06b6d4";
+        ctx.lineWidth = 3.5;
+        ctx.beginPath();
+        ctx.moveTo(topLeft, horizonY);
+        ctx.lineTo(roadLeft, stageHeight);
+        ctx.stroke();
+
+        ctx.strokeStyle = "#a855f7";
+        ctx.lineWidth = 3.5;
+        ctx.beginPath();
+        ctx.moveTo(topRight, horizonY);
+        ctx.lineTo(roadRight, stageHeight);
+        ctx.stroke();
+
+        // 4. Perspective Dashed Lane Dividers
+        const dashSegment = 80;
+        for (let lane = 1; lane < LANE_COUNT; lane++) {
+          const laneRatio = lane / LANE_COUNT;
+          const worldLaneX = roadLeft + laneRatio * roadWidth;
+          for (let wy = -dashSegment + (roadScroll % dashSegment); wy < stageHeight + dashSegment; wy += dashSegment) {
+            const p1 = projectRoadPoint(worldLaneX, Math.max(0, wy));
+            const p2 = projectRoadPoint(worldLaneX, Math.min(stageHeight, wy + dashSegment * 0.48));
+            if (p2.y <= horizonY + 1 || p1.y >= stageHeight) continue;
+            ctx.strokeStyle = `rgba(226, 232, 240, ${0.14 + 0.34 * p1.persp})`;
+            ctx.lineWidth = Math.max(1, 3.2 * p1.scale);
+            ctx.beginPath();
+            ctx.moveTo(p1.x, p1.y);
+            ctx.lineTo(p2.x, p2.y);
+            ctx.stroke();
+          }
+        }
+
+        // Horizon glow seam
+        ctx.strokeStyle = "rgba(232, 121, 249, 0.65)";
+        ctx.lineWidth = 2;
+        ctx.beginPath();
+        ctx.moveTo(0, horizonY);
+        ctx.lineTo(stageWidth, horizonY);
+        ctx.stroke();
+
+        // 5. Perspective-Projected Coins
         coins.forEach((c) => {
+          const proj = projectRoadPoint(c.x, c.y);
+          if (proj.y < horizonY) return;
           const squeeze = Math.max(0.35, Math.abs(Math.cos(c.spinPhase)));
+          const r = c.r * proj.scale * 1.15;
+
           ctx.save();
-          ctx.translate(c.x, c.y);
+          ctx.translate(proj.x, proj.y);
+
+          // Ground shadow under floating coin
+          ctx.fillStyle = "rgba(2, 6, 23, 0.5)";
+          ctx.beginPath();
+          ctx.ellipse(0, r * 0.95, r * 0.75, r * 0.3, 0, 0, Math.PI * 2);
+          ctx.fill();
+
           ctx.scale(squeeze, 1);
 
           if (c.isUpgradeCoin) {
             ctx.shadowColor = "#c084fc";
-            ctx.shadowBlur = 14;
+            ctx.shadowBlur = 14 * proj.scale;
             ctx.fillStyle = "#a855f7";
             ctx.beginPath();
-            ctx.arc(0, 0, c.r, 0, Math.PI * 2);
+            ctx.arc(0, 0, r, 0, Math.PI * 2);
             ctx.fill();
 
-            ctx.lineWidth = 2;
+            ctx.lineWidth = Math.max(1, 2 * proj.scale);
             ctx.strokeStyle = "#f3e8ff";
             ctx.stroke();
 
             ctx.fillStyle = "#f3e8ff";
-            ctx.font = "900 10px Inter, sans-serif";
+            ctx.font = `900 ${Math.max(7, Math.round(10 * proj.scale))}px Inter, sans-serif`;
             ctx.textAlign = "center";
             ctx.textBaseline = "middle";
             ctx.fillText("★", 0, 0.5);
           } else {
             ctx.shadowColor = "#f59e0b";
-            ctx.shadowBlur = 10;
+            ctx.shadowBlur = 10 * proj.scale;
             ctx.fillStyle = "#fbbf24";
             ctx.beginPath();
-            ctx.arc(0, 0, c.r, 0, Math.PI * 2);
+            ctx.arc(0, 0, r, 0, Math.PI * 2);
             ctx.fill();
 
-            ctx.lineWidth = 2;
+            ctx.lineWidth = Math.max(1, 2 * proj.scale);
             ctx.strokeStyle = "#fef3c7";
             ctx.stroke();
           }
           ctx.restore();
         });
 
-        // Traffic cars
-        trafficCars.forEach((car) => {
+        // 6. Traffic Cars sorted back-to-front (painter's algorithm for true 3D overlap)
+        const sortedTraffic = [...trafficCars].sort((a, b) => a.y - b.y);
+        sortedTraffic.forEach((car) => {
+          if (car.y + car.h < 0) return;
           drawCar(car.x, car.y, car.w, car.h, car.body, car.accent, 0, false);
         });
 
-        // Player car
+        // 7. Player Car in foreground
         drawCar(
           player.x,
           player.y,
@@ -1388,25 +1139,27 @@
           true
         );
 
-        // Particles
+        // 8. Particles (projected onto 3D road plane)
         particles.forEach((p) => {
+          const proj = projectRoadPoint(p.x, p.y);
           ctx.save();
           ctx.globalAlpha = Math.max(0, p.life / p.maxLife);
           ctx.fillStyle = p.color;
           ctx.beginPath();
-          ctx.arc(p.x, p.y, p.size, 0, Math.PI * 2);
+          ctx.arc(proj.x, proj.y, p.size * proj.scale, 0, Math.PI * 2);
           ctx.fill();
           ctx.restore();
         });
 
-        // Floating score / coin popups
+        // 9. Floating Score / Coin Popups
         floatingPopups.forEach((f) => {
+          const proj = projectRoadPoint(f.x, f.y);
           ctx.save();
           ctx.globalAlpha = Math.max(0, Math.min(1, f.life * 1.4));
           ctx.font = "800 12px Inter, sans-serif";
           ctx.textAlign = "center";
           ctx.fillStyle = f.color;
-          ctx.fillText(f.text, f.x, f.y);
+          ctx.fillText(f.text, proj.x, proj.y);
           ctx.restore();
         });
       }
