@@ -389,12 +389,13 @@
       <!-- Shop Modal (Car Paint Selection) -->
       <div class="overlay-card hidden" id="shopOverlay">
         <div class="panel-box">
-          <p class="text-xs font-extrabold uppercase tracking-widest text-amber-300">Garage Paints</p>
-          <h2 class="text-xl font-black text-white mt-1">Car Paint Shop</h2>
-          <p class="text-xs text-slate-300 mt-1">Pick your car style for the highway</p>
+          <p class="text-xs font-extrabold uppercase tracking-widest text-amber-300">Garage Customization</p>
+          <h2 class="text-xl font-black text-white mt-1">Car Garage</h2>
+          <p class="text-xs text-slate-300 mt-1">Choose your vehicle type and paint color</p>
 
+          <div class="grid grid-cols-5 gap-1.5 mt-3 mb-2" id="vehicleTypeGrid" role="group" aria-label="Select Vehicle Type"></div>
           <div class="swatch-grid" id="swatchGrid" role="group" aria-label="Select Car Paint"></div>
-          <div class="text-xs font-bold text-cyan-300 mb-4" id="selectedPaintLabel">Cyan Pulse</div>
+          <div class="text-xs font-bold text-cyan-300 mb-4" id="selectedPaintLabel">Sport • Red</div>
 
           <button type="button" class="arcade-btn primary-btn" id="closeShopBtn">
             BACK TO MENU
@@ -538,6 +539,7 @@
       const restartBtn = document.getElementById("restartBtn");
       const menuBtn = document.getElementById("menuBtn");
 
+      const vehicleTypeGrid = document.getElementById("vehicleTypeGrid");
       const swatchGrid = document.getElementById("swatchGrid");
       const selectedPaintLabel = document.getElementById("selectedPaintLabel");
       const upgradeList = document.getElementById("upgradeList");
@@ -568,14 +570,38 @@
       };
 
       const CAR_PAINTS = [
-        { id: "cyan", name: "Cyan Pulse", body: "#06b6d4", accent: "#67e8f9", glow: "rgba(6, 182, 212, 0.55)" },
-        { id: "crimson", name: "Crimson Blaze", body: "#ef4444", accent: "#fca5a5", glow: "rgba(239, 68, 68, 0.55)" },
-        { id: "emerald", name: "Emerald Viper", body: "#10b981", accent: "#6ee7b7", glow: "rgba(16, 185, 129, 0.55)" },
-        { id: "amber", name: "Solar Gold", body: "#f59e0b", accent: "#fde68a", glow: "rgba(245, 158, 11, 0.55)" },
-        { id: "violet", name: "Hyper Violet", body: "#a855f7", accent: "#e9d5ff", glow: "rgba(168, 85, 247, 0.55)" }
+        { id: "white", name: "White", body: "#f8fafc", accent: "#cbd5e1", glow: "rgba(248, 250, 252, 0.45)", weight: 24 },
+        { id: "gray", name: "Gray", body: "#64748b", accent: "#cbd5e1", glow: "rgba(148, 163, 184, 0.45)", weight: 24 },
+        { id: "black", name: "Black", body: "#1e293b", accent: "#475569", glow: "rgba(100, 116, 139, 0.45)", weight: 22 },
+        { id: "blue", name: "Blue", body: "#2563eb", accent: "#93c5fd", glow: "rgba(59, 130, 246, 0.5)", weight: 14 },
+        { id: "red", name: "Red", body: "#dc2626", accent: "#fca5a5", glow: "rgba(239, 68, 68, 0.55)", weight: 14 },
+        { id: "darkblue", name: "Dark Blue", body: "#1e3a8a", accent: "#60a5fa", glow: "rgba(30, 58, 138, 0.55)", weight: 8 },
+        { id: "darkred", name: "Dark Red", body: "#7f1d1d", accent: "#f87171", glow: "rgba(127, 29, 29, 0.55)", weight: 5 },
+        { id: "green", name: "Green", body: "#15803d", accent: "#86efac", glow: "rgba(21, 128, 61, 0.55)", weight: 3 },
+        { id: "yellow", name: "Yellow", body: "#eab308", accent: "#fef08a", glow: "rgba(234, 179, 8, 0.55)", weight: 2.5 },
+        { id: "orange", name: "Orange", body: "#ea580c", accent: "#fdba74", glow: "rgba(234, 88, 12, 0.55)", weight: 2.5 }
       ];
 
-      let selectedPaint = CAR_PAINTS.find((p) => p.id === loadStoredStr("neon_racer_paint", "cyan")) || CAR_PAINTS[0];
+      function pickWeightedTrafficPaint() {
+        const totalWeight = CAR_PAINTS.reduce((sum, p) => sum + (p.weight || 1), 0);
+        let roll = Math.random() * totalWeight;
+        for (const p of CAR_PAINTS) {
+          roll -= (p.weight || 1);
+          if (roll <= 0) return p;
+        }
+        return CAR_PAINTS[0];
+      }
+
+      const VEHICLE_TYPES = [
+        { id: "sport", name: "Sport", w: 36, h: 66 },
+        { id: "sedan", name: "Sedan", w: 36, h: 68 },
+        { id: "suv", name: "SUV", w: 40, h: 74 },
+        { id: "pickup", name: "Pickup", w: 40, h: 78 },
+        { id: "semi", name: "Semi-Truck", w: 44, h: 175 }
+      ];
+
+      let selectedPaint = CAR_PAINTS.find((p) => p.id === loadStoredStr("neon_racer_paint", "red")) || CAR_PAINTS[4];
+      let selectedVehicleType = VEHICLE_TYPES.find((v) => v.id === loadStoredStr("neon_racer_vehicle", "sport")) || VEHICLE_TYPES[0];
 
       // Synthesized Sound Effects (Tone.js)
       let audioReady = false;
@@ -635,23 +661,53 @@
 
       // Paint Shop UI
       function renderPaintSwatches() {
+        if (vehicleTypeGrid) {
+          vehicleTypeGrid.innerHTML = "";
+          VEHICLE_TYPES.forEach((vType) => {
+            const vBtn = document.createElement("button");
+            vBtn.type = "button";
+            const isActive = vType.id === selectedVehicleType.id;
+            vBtn.className = "rounded-xl py-2 px-1 text-[11px] font-extrabold border transition " + (
+              isActive
+                ? "bg-cyan-500/25 border-cyan-300 text-white shadow-sm"
+                : "bg-slate-900/90 border-slate-700 text-slate-300 hover:border-slate-500"
+            );
+            vBtn.textContent = vType.name;
+            vBtn.addEventListener("click", () => {
+              selectedVehicleType = vType;
+              player.w = vType.w;
+              player.h = vType.h;
+              player.y = stageHeight - player.h - 24;
+              saveStoredStr("neon_racer_vehicle", vType.id);
+              renderPaintSwatches();
+            });
+            vehicleTypeGrid.appendChild(vBtn);
+          });
+        }
+
         if (!swatchGrid) return;
         swatchGrid.innerHTML = "";
+        swatchGrid.style.flexWrap = "wrap";
+        swatchGrid.style.maxWidth = "250px";
+        swatchGrid.style.marginLeft = "auto";
+        swatchGrid.style.marginRight = "auto";
         CAR_PAINTS.forEach((paint) => {
           const btn = document.createElement("button");
           btn.type = "button";
           btn.className = "swatch-btn" + (paint.id === selectedPaint.id ? " active" : "");
           btn.style.background = `linear-gradient(135deg, ${paint.accent}, ${paint.body})`;
           btn.setAttribute("aria-label", paint.name);
+          btn.title = paint.name;
           btn.addEventListener("click", () => {
             selectedPaint = paint;
             saveStoredStr("neon_racer_paint", paint.id);
-            if (selectedPaintLabel) selectedPaintLabel.textContent = paint.name;
             renderPaintSwatches();
           });
           swatchGrid.appendChild(btn);
         });
-        if (selectedPaintLabel) selectedPaintLabel.textContent = selectedPaint.name;
+        if (selectedPaintLabel) {
+          selectedPaintLabel.textContent = `${selectedVehicleType.name} • ${selectedPaint.name}`;
+        }
       }
 
       // Upgrades UI
@@ -749,6 +805,7 @@
       let runCoins = 0;
       let runUpgradeCoins = 0;
       let nitro = 100;
+      let nitroLockedUntil60 = false;
       let roadScroll = 0;
       let baseSpeed = 270;
       let throttleSpeedOffset = 0;
@@ -760,8 +817,8 @@
       const player = {
         x: 190,
         y: 520,
-        w: 38,
-        h: 68,
+        w: selectedVehicleType.w,
+        h: selectedVehicleType.h,
         tilt: 0
       };
 
@@ -787,166 +844,1182 @@
         return { roadLeft, roadRight, roadWidth, laneWidth };
       }
 
-      // Pseudo-3D perspective projection helper (maps 2D road coordinates into a vanishing-point 3D highway view)
-      function projectRoadPoint(worldX, worldY) {
-        const { roadLeft, roadRight, roadWidth } = getRoadBounds();
-        const horizonY = stageHeight * 0.24;
-        const bottomY = stageHeight;
-        const depthT = Math.max(0, Math.min(1.2, worldY / Math.max(1, stageHeight)));
-        // Perspective curve: compresses near the horizon, widens toward the camera
-        const persp = Math.pow(depthT, 1.38);
-        const screenY = horizonY + (bottomY - horizonY) * persp;
+      function resizeCanvas() {
+        if (!stageWrap || !canvas) return;
+        const rect = stageWrap.getBoundingClientRect();
+        stageWidth = Math.max(260, Math.floor(rect.width));
+        stageHeight = Math.max(240, Math.floor(rect.height));
 
-        const topRoadWidth = roadWidth * 0.26;
-        const currentRoadWidth = topRoadWidth + (roadWidth - topRoadWidth) * persp;
-        const roadCenter = (roadLeft + roadRight) * 0.5;
-        const normX = (worldX - roadCenter) / Math.max(1, roadWidth * 0.5);
-        const screenX = roadCenter + normX * (currentRoadWidth * 0.5);
-        const scale = 0.26 + 0.78 * persp;
+        const dpr = Math.min(window.devicePixelRatio || 1, 2);
+        canvas.width = Math.floor(stageWidth * dpr);
+        canvas.height = Math.floor(stageHeight * dpr);
+        ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
 
-        return { x: screenX, y: screenY, scale, persp };
+        const { roadLeft, roadRight } = getRoadBounds();
+        player.w = selectedVehicleType.w;
+        player.h = selectedVehicleType.h;
+        player.y = stageHeight - player.h - 24;
+        if (gameState === "menu") {
+          player.x = (roadLeft + roadRight) * 0.5 - player.w * 0.5;
+        } else {
+          player.x = Math.max(roadLeft + 4, Math.min(roadRight - player.w - 4, player.x));
+        }
       }
 
-      function resizeCanvas() {
-// ... existing code ... -->
-      function drawCar(x, y, w, h, bodyColor, accentColor, tilt = 0, isPlayer = false) {
-        const centerProj = projectRoadPoint(x + w * 0.5, y + h * 0.5);
-        const sx = centerProj.x;
-        const sy = centerProj.y;
-        const sc = centerProj.scale;
-        const sw = w * sc * 1.18;
-        const sh = h * sc * 0.92;
+      function updateHud() {
+        if (hudScore) hudScore.textContent = Math.floor(score).toLocaleString();
+        if (hudBest) hudBest.textContent = Math.floor(bestScore).toLocaleString();
+        if (hudCoins) hudCoins.textContent = Math.floor(totalCoins).toLocaleString();
+        if (hudPurpleCoins) hudPurpleCoins.textContent = Math.floor(totalUpgradeCoins).toLocaleString();
 
+        const pct = Math.max(0, Math.min(100, Math.round(nitro)));
+        if (hudNitroPct) hudNitroPct.textContent = `${pct}%`;
+        if (hudNitroBar) hudNitroBar.style.width = `${pct}%`;
+      }
+
+      function hideAllOverlays() {
+        if (startOverlay) startOverlay.classList.add("hidden");
+        if (shopOverlay) shopOverlay.classList.add("hidden");
+        if (upgradeOverlay) upgradeOverlay.classList.add("hidden");
+        if (gameOverOverlay) gameOverOverlay.classList.add("hidden");
+      }
+
+      function openMainMenu() {
+        gameState = "menu";
+        trafficCars = [];
+        coins = [];
+        particles = [];
+        floatingPopups = [];
+        throttleSpeedOffset = 0;
+        currentGear = 1;
+        shiftPauseTimer = 0;
+        player.tilt = 0;
+
+        const { roadLeft, roadRight } = getRoadBounds();
+        player.x = (roadLeft + roadRight) * 0.5 - player.w * 0.5;
+        player.y = stageHeight - player.h - 24;
+
+        hideAllOverlays();
+        if (startOverlay) startOverlay.classList.remove("hidden");
+        updateHud();
+      }
+
+      async function startRace() {
+        await ensureAudio();
+        hideAllOverlays();
+        gameState = "playing";
+
+        score = 0;
+        runCoins = 0;
+        runUpgradeCoins = 0;
+        nitro = 100;
+        nitroLockedUntil60 = false;
+        baseSpeed = 270;
+        throttleSpeedOffset = 0;
+        currentGear = 1;
+        shiftPauseTimer = 0;
+        trafficSpawnTimer = 0.2;
+        coinSpawnTimer = 0.8;
+
+        trafficCars = [];
+        coins = [];
+        particles = [];
+        floatingPopups = [];
+
+        const { roadLeft, roadRight } = getRoadBounds();
+        player.x = (roadLeft + roadRight) * 0.5 - player.w * 0.5;
+        player.y = stageHeight - player.h - 24;
+        player.tilt = 0;
+
+        updateHud();
+      }
+
+      function spawnExplosion(x, y) {
+        const colors = ["#fb7185", "#f59e0b", "#38bdf8", "#f8fafc"];
+        for (let i = 0; i < 28; i++) {
+          const angle = Math.random() * Math.PI * 2;
+          const speed = 70 + Math.random() * 240;
+          particles.push({
+            x,
+            y,
+            vx: Math.cos(angle) * speed,
+            vy: Math.sin(angle) * speed,
+            size: 2.5 + Math.random() * 3.5,
+            color: colors[i % colors.length],
+            life: 0.45 + Math.random() * 0.35,
+            maxLife: 0.8
+          });
+        }
+      }
+
+      function triggerGameOver(reason) {
+        if (gameState !== "playing") return;
+        gameState = "gameover";
+        playCrashSound();
+        spawnExplosion(player.x + player.w * 0.5, player.y + player.h * 0.5);
+
+        const finalScoreVal = Math.floor(score);
+        if (finalScoreVal > bestScore) {
+          bestScore = finalScoreVal;
+          saveStoredInt("neon_racer_best", bestScore);
+        }
+
+        if (crashReason) crashReason.textContent = reason;
+        if (finalScore) finalScore.textContent = finalScoreVal.toLocaleString();
+        if (finalBest) finalBest.textContent = Math.floor(bestScore).toLocaleString();
+        if (finalCoins) finalCoins.textContent = Math.floor(totalCoins).toLocaleString();
+        if (runGoldEarned) runGoldEarned.textContent = `+${runCoins} this run`;
+        if (finalPurpleCoins) finalPurpleCoins.textContent = Math.floor(totalUpgradeCoins).toLocaleString();
+        if (runPurpleEarned) runPurpleEarned.textContent = `+${runUpgradeCoins} this run`;
+
+        updateHud();
+        if (gameOverOverlay) gameOverOverlay.classList.remove("hidden");
+      }
+
+      function rectsOverlap(a, b, pad = 5) {
+        return (
+          a.x + pad < b.x + b.w - pad &&
+          a.x + a.w - pad > b.x + pad &&
+          a.y + pad < b.y + b.h - pad &&
+          a.y + a.h - pad > b.y + pad
+        );
+      }
+
+      function coinOverlapsTraffic(x, y, r, margin = 12) {
+        const box = {
+          x: x - r - margin,
+          y: y - r - margin,
+          w: (r + margin) * 2,
+          h: (r + margin) * 2
+        };
+        return trafficCars.some((car) => rectsOverlap(box, car, 0));
+      }
+
+      function spawnTrafficCar() {
+        const { roadLeft, laneWidth } = getRoadBounds();
+
+        // Count currently blocked lanes near the top of the highway so at least 1 lane always stays passable
+        const topBlockedLanes = new Set();
+        trafficCars.forEach((c) => {
+          if (c.y < 140) {
+            const laneIdx = Math.floor((c.x + c.w * 0.5 - roadLeft) / laneWidth);
+            if (laneIdx >= 0 && laneIdx < LANE_COUNT) {
+              topBlockedLanes.add(laneIdx);
+            }
+          }
+        });
+        if (topBlockedLanes.size >= LANE_COUNT - 1) return;
+
+        // Spawn 1 to 2 cars per wave on busy highway stretches while leaving at least 1 open lane
+        const maxCanSpawn = Math.max(1, (LANE_COUNT - 1) - topBlockedLanes.size);
+        const waveCount = Math.min(maxCanSpawn, Math.random() < 0.42 ? 2 : 1);
+
+        const nonSemiTypes = VEHICLE_TYPES.filter((t) => t.id !== "semi");
+        const semiBase = VEHICLE_TYPES.find((t) => t.id === "semi") || { id: "semi", name: "Semi-Truck", w: 44, h: 175 };
+        const lanes = [0, 1, 2, 3].filter((l) => !topBlockedLanes.has(l));
+        for (let i = lanes.length - 1; i > 0; i--) {
+          const j = Math.floor(Math.random() * (i + 1));
+          [lanes[i], lanes[j]] = [lanes[j], lanes[i]];
+        }
+
+        let spawned = 0;
+        for (const lane of lanes) {
+          if (spawned >= waveCount) break;
+
+          // Weighted traffic spawn: ~11% Semi-Trucks (short semi vs. long semi with box, tanker, color-matched roll-up box, loaded flatbed cargo, shipping containers, or two-car hauler)
+          let vType;
+          let trailerVariant = "box";
+          let containerStyle = null;
+          let carriedCar = null;
+          let carriedCars = null;
+          if (Math.random() < 0.11) {
+            const isShortSemi = Math.random() < 0.45;
+            const passengerTypes = nonSemiTypes.filter((t) => t.id !== "pickup");
+            if (isShortSemi) {
+              const shortRoll = Math.random();
+              if (shortRoll < 0.36) {
+                trailerVariant = "car_carrier";
+                const cargoPaint = pickWeightedTrafficPaint();
+                const cargoType = passengerTypes[Math.floor(Math.random() * passengerTypes.length)] || nonSemiTypes[0];
+                carriedCar = {
+                  body: cargoPaint.body,
+                  accent: cargoPaint.accent,
+                  vehicleType: cargoType.id,
+                  w: cargoType.w,
+                  h: cargoType.h
+                };
+              } else if (shortRoll < 0.72) {
+                trailerVariant = "rollup";
+              } else {
+                trailerVariant = "box";
+              }
+            } else {
+              const variantRoll = Math.random();
+              if (variantRoll < 0.18) {
+                trailerVariant = "tanker";
+              } else if (variantRoll < 0.36) {
+                trailerVariant = "rollup";
+              } else if (variantRoll < 0.54) {
+                trailerVariant = "flatbed";
+              } else if (variantRoll < 0.74) {
+                trailerVariant = "containers";
+                const containerPalette = [
+                  { fill: "#cbd5e1", rib: "#94a3b8", trim: "#64748b" }, // Stainless steel (light gray)
+                  { fill: "#64748b", rib: "#475569", trim: "#334155" }, // Gray
+                  { fill: "#334155", rib: "#1e293b", trim: "#0f172a" }, // Dark gray
+                  { fill: "#6b2737", rib: "#4c1925", trim: "#361019" }  // Rusted wine red
+                ];
+                containerStyle = containerPalette[Math.floor(Math.random() * containerPalette.length)];
+              } else if (variantRoll < 0.90) {
+                trailerVariant = "two_car_carrier";
+                carriedCars = [0, 1].map(() => {
+                  const cargoPaint = pickWeightedTrafficPaint();
+                  const cargoType = passengerTypes[Math.floor(Math.random() * passengerTypes.length)] || nonSemiTypes[0];
+                  return {
+                    body: cargoPaint.body,
+                    accent: cargoPaint.accent,
+                    vehicleType: cargoType.id,
+                    w: cargoType.w,
+                    h: cargoType.h
+                  };
+                });
+              } else {
+                trailerVariant = "box";
+              }
+            }
+
+            const deckNeededH = trailerVariant === "car_carrier" && carriedCar ? carriedCar.h + 10 : 75;
+            vType = {
+              id: "semi",
+              name: semiBase.name,
+              w: semiBase.w,
+              // Sport car is 66px (~1.8m): short semi adapts to fit full-size carried cars, long semi ~235px (~5-6m trailer)
+              h: isShortSemi ? Math.max(108, 33 + deckNeededH) : 235
+            };
+          } else {
+            vType = nonSemiTypes[Math.floor(Math.random() * nonSemiTypes.length)];
+          }
+
+          const paint = pickWeightedTrafficPaint();
+          const isConvertible = vType.id !== "semi" && vType.id !== "pickup" && Math.random() < 0.24;
+          const closedFabricTop = isConvertible && Math.random() < 0.45;
+          const hasGlassRoof = !isConvertible && vType.id !== "semi" && vType.id !== "pickup" && Math.random() < 0.34;
+          const w = vType.w;
+          const h = vType.h;
+          const x = roadLeft + laneWidth * (lane + 0.5) - w * 0.5;
+          const y = -h - 24 - spawned * 34;
+
+          const tooClose = trafficCars.some((c) => {
+            const minVertGap = (h + c.h) * 0.5 + 52;
+            return Math.abs((c.y + c.h * 0.5) - (y + h * 0.5)) < minVertGap && Math.abs(c.x - x) < laneWidth * 0.8;
+          });
+
+          if (!tooClose) {
+            trafficCars.push({
+              x,
+              y,
+              w,
+              h,
+              vehicleType: vType.id,
+              isConvertible,
+              closedFabricTop,
+              hasGlassRoof,
+              trailerVariant,
+              containerStyle,
+              carriedCar,
+              carriedCars,
+              speedOffset: vType.id === "semi" ? 75 + Math.random() * 45 : 45 + Math.random() * 75,
+              body: paint.body,
+              accent: paint.accent,
+              nearMissed: false
+            });
+            topBlockedLanes.add(lane);
+            spawned++;
+          }
+        }
+      }
+
+      function spawnCoinLine() {
+        const { roadLeft, laneWidth } = getRoadBounds();
+        const count = 3 + Math.floor(Math.random() * 3);
+        const lanes = [0, 1, 2, 3];
+        for (let i = lanes.length - 1; i > 0; i--) {
+          const j = Math.floor(Math.random() * (i + 1));
+          [lanes[i], lanes[j]] = [lanes[j], lanes[i]];
+        }
+
+        let chosenLane = lanes[0];
+        for (const candidate of lanes) {
+          const cx = roadLeft + laneWidth * (candidate + 0.5);
+          const clear = Array.from({ length: count + 1 }, (_, idx) => -30 - idx * 38)
+            .every((yPos) => !coinOverlapsTraffic(cx, yPos, 12, 16));
+          if (clear) {
+            chosenLane = candidate;
+            break;
+          }
+        }
+
+        const cx = roadLeft + laneWidth * (chosenLane + 0.5);
+        for (let i = 0; i < count; i++) {
+          const yPos = -30 - i * 38;
+          if (!coinOverlapsTraffic(cx, yPos, 10, 10)) {
+            coins.push({
+              x: cx,
+              y: yPos,
+              r: 10,
+              spinPhase: i * 0.6,
+              isUpgradeCoin: false
+            });
+          }
+        }
+
+        if (Math.random() < 0.8) {
+          const upY = -30 - count * 38;
+          if (!coinOverlapsTraffic(cx, upY, 12, 10)) {
+            coins.push({
+              x: cx,
+              y: upY,
+              r: 12,
+              spinPhase: count * 0.6,
+              isUpgradeCoin: true
+            });
+          }
+        }
+
+        if (Math.random() < 0.45) {
+          const extraLane = (chosenLane + 1 + Math.floor(Math.random() * (LANE_COUNT - 1))) % LANE_COUNT;
+          const extraX = roadLeft + laneWidth * (extraLane + 0.5);
+          const extraY = -55 - Math.floor(count / 2) * 38;
+          if (!coinOverlapsTraffic(extraX, extraY, 12, 10)) {
+            coins.push({
+              x: extraX,
+              y: extraY,
+              r: 12,
+              spinPhase: Math.random() * Math.PI,
+              isUpgradeCoin: true
+            });
+          }
+        }
+      }
+
+      function update(dt) {
+        // Particles & floating popups continue updating even after crash
+        for (let i = particles.length - 1; i >= 0; i--) {
+          const p = particles[i];
+          p.x += p.vx * dt;
+          p.y += p.vy * dt;
+          p.life -= dt;
+          if (p.life <= 0) particles.splice(i, 1);
+        }
+
+        for (let i = floatingPopups.length - 1; i >= 0; i--) {
+          const f = floatingPopups[i];
+          f.y -= 36 * dt;
+          f.life -= dt;
+          if (f.life <= 0) floatingPopups.splice(i, 1);
+        }
+
+        // Menu live showcase cruise mode (smooth center-lane driving, zero traffic/coins)
+        if (gameState === "menu") {
+          const cruiseSpeed = 235;
+          roadScroll += cruiseSpeed * dt;
+          const { roadLeft, roadRight } = getRoadBounds();
+          const targetX = (roadLeft + roadRight) * 0.5 - player.w * 0.5;
+          player.x += (targetX - player.x) * Math.min(1, dt * 8);
+          player.tilt *= 0.85;
+          if (speedReadout) speedReadout.textContent = "95";
+          return;
+        }
+
+        if (gameState !== "playing") {
+          if (speedReadout) speedReadout.textContent = "0";
+          return;
+        }
+
+        const engineLv = upgrades.engine || 0;
+        const accelLv = upgrades.acceleration || 0;
+        const tiresLv = upgrades.tires || 0;
+        const transLv = upgrades.transmission || 0;
+
+        // Progressive base highway speed + Engine upgrade top speed
+        const maxBaseSpeed = 470 + engineLv * 38;
+        baseSpeed = Math.min(maxBaseSpeed, baseSpeed + (5.5 + engineLv * 0.9) * dt);
+
+        // Hidden automatic transmission gear calculation (no gear indicator displayed)
+        const maxBonusThrottle = 165 + engineLv * 28;
+        const minBrakeOffset = -135;
+        const speedRatio = Math.max(0, Math.min(1, (throttleSpeedOffset - minBrakeOffset) / (maxBonusThrottle - minBrakeOffset)));
+        const targetGear = Math.min(5, Math.max(1, Math.floor(speedRatio * 4.99) + 1));
+
+        if (targetGear > currentGear) {
+          currentGear = targetGear;
+          // Higher Transmission Upgrade reduces upshift pause dramatically
+          shiftPauseTimer = Math.max(0.015, 0.28 - transLv * 0.052);
+        } else if (targetGear < currentGear) {
+          currentGear = targetGear;
+        }
+
+        if (shiftPauseTimer > 0) {
+          shiftPauseTimer = Math.max(0, shiftPauseTimer - dt);
+        }
+
+        // W / S throttle & brake response scaled by Acceleration Upgrade & hidden shift pause
+        const accelRate = (145 + accelLv * 48) * (shiftPauseTimer > 0 ? 0.15 : 1);
+        // Nitro boost logic: if Nitro drops below 3%, lock usage until it recharges to at least 60%
+        if (nitro < 3 && !nitroLockedUntil60) {
+          nitroLockedUntil60 = true;
+          showToast("Nitro depleted! Recharges at 60%");
+        }
+        if (nitroLockedUntil60 && nitro >= 60) {
+          nitroLockedUntil60 = false;
+          showToast("Nitro ready!");
+        }
+
+        const wantsNitro = input.nitro && !nitroLockedUntil60 && nitro > 0;
+        if (wantsNitro) {
+          const drainRate = Math.max(14, 30 - transLv * 2.8);
+          nitro = Math.max(0, nitro - drainRate * dt);
+          if (nitro < 3 && !nitroLockedUntil60) {
+            nitroLockedUntil60 = true;
+            showToast("Nitro depleted! Recharges at 60%");
+          }
+        } else {
+          const rechargeRate = 11 + transLv * 2.2;
+          nitro = Math.min(100, nitro + rechargeRate * dt);
+        }
+
+        const nitroBoost = wantsNitro ? 175 + transLv * 22 : 0;
+        const shiftDip = shiftPauseTimer > 0 ? -24 * (1 - transLv / 6) : 0;
+        const effectiveSpeed = Math.max(115, baseSpeed + throttleSpeedOffset + nitroBoost + shiftDip);
+
+        // Live KM/H readout
+        const displayKmh = Math.round(effectiveSpeed * 0.42);
+        if (speedReadout) speedReadout.textContent = String(displayKmh);
+
+        roadScroll += effectiveSpeed * dt;
+        score += (effectiveSpeed * 0.055) * (1 + engineLv * 0.12) * dt;
+
+        // Steering scaled by Tire Upgrade
+        const steerSpeed = 275 + tiresLv * 36;
+        let moveDir = 0;
+        if (input.left) moveDir -= 1;
+        if (input.right) moveDir += 1;
+
+        player.x += moveDir * steerSpeed * dt;
+        const { roadLeft, roadRight } = getRoadBounds();
+        player.x = Math.max(roadLeft + 4, Math.min(roadRight - player.w - 4, player.x));
+
+        const targetTilt = moveDir * 0.14;
+        player.tilt += (targetTilt - player.tilt) * Math.min(1, dt * 14);
+
+        // Exhaust particles during Nitro
+        if (wantsNitro && Math.random() < 0.75) {
+          particles.push({
+            x: player.x + player.w * 0.5 + (Math.random() - 0.5) * 14,
+            y: player.y + player.h,
+            vx: (Math.random() - 0.5) * 30,
+            vy: 90 + Math.random() * 80,
+            size: 2.5 + Math.random() * 2.5,
+            color: Math.random() < 0.5 ? "#38bdf8" : "#e879f9",
+            life: 0.22,
+            maxLife: 0.22
+          });
+        }
+
+        // Spawn Traffic & Coins
+        trafficSpawnTimer -= dt;
+        if (trafficSpawnTimer <= 0) {
+          spawnTrafficCar();
+          const minGap = Math.max(0.24, 0.56 - (effectiveSpeed - 270) / 1100);
+          trafficSpawnTimer = minGap + Math.random() * 0.24;
+        }
+
+        coinSpawnTimer -= dt;
+        if (coinSpawnTimer <= 0) {
+          spawnCoinLine();
+          coinSpawnTimer = 1.65 + Math.random() * 0.85;
+        }
+
+        // Update Traffic & Collision / Near-Miss Detection
+        for (let i = trafficCars.length - 1; i >= 0; i--) {
+          const car = trafficCars[i];
+          car.y += (effectiveSpeed - car.speedOffset) * dt;
+
+          if (rectsOverlap(player, car, 6)) {
+            triggerGameOver("Collided with highway traffic");
+            return;
+          }
+
+          // Near-miss bonus
+          if (!car.nearMissed && car.y > player.y + player.h * 0.5) {
+            const dx = Math.abs((car.x + car.w * 0.5) - (player.x + player.w * 0.5));
+            if (dx < player.w + 26) {
+              car.nearMissed = true;
+              score += 25;
+              floatingPopups.push({
+                x: player.x + player.w * 0.5,
+                y: player.y - 8,
+                text: "+25 NEAR MISS!",
+                color: "#38bdf8",
+                life: 0.75
+              });
+            }
+          }
+
+          if (car.y > stageHeight + 120) {
+            trafficCars.splice(i, 1);
+          }
+        }
+
+        // Update Coins & Pickups
+        for (let i = coins.length - 1; i >= 0; i--) {
+          const c = coins[i];
+          c.y += effectiveSpeed * dt;
+          c.spinPhase += 6 * dt;
+
+          const coinBox = { x: c.x - c.r, y: c.y - c.r, w: c.r * 2, h: c.r * 2 };
+          if (rectsOverlap(player, coinBox, 0)) {
+            if (c.isUpgradeCoin) {
+              runUpgradeCoins += 1;
+              totalUpgradeCoins += 1;
+              score += 50;
+              saveStoredInt("neon_racer_upgrade_coins", totalUpgradeCoins);
+              playCoinSound(true);
+              floatingPopups.push({
+                x: c.x,
+                y: c.y - 6,
+                text: "+1 UPGRADE COIN!",
+                color: "#e879f9",
+                life: 0.85
+              });
+            } else {
+              runCoins += 1;
+              totalCoins += 1;
+              score += 15;
+              saveStoredInt("neon_racer_coins", totalCoins);
+              playCoinSound(false);
+              floatingPopups.push({
+                x: c.x,
+                y: c.y - 6,
+                text: "+15",
+                color: "#fbbf24",
+                life: 0.65
+              });
+            }
+            coins.splice(i, 1);
+            continue;
+          }
+
+          if (c.y > stageHeight + 40) {
+            coins.splice(i, 1);
+          }
+        }
+
+        updateHud();
+      }
+
+      function drawCar(x, y, w, h, bodyColor, accentColor, tilt = 0, isPlayer = false, vehicleType = "sport", trailerVariant = "box", containerStyle = null, carriedCar = null, carriedCars = null, hasGlassRoof = false, isConvertible = false, closedFabricTop = false) {
         ctx.save();
-        ctx.translate(sx, sy);
-        ctx.rotate(tilt * 0.85);
+        ctx.translate(x + w * 0.5, y + h * 0.5);
+        ctx.rotate(tilt);
 
-        // Ground contact shadow for 3D depth
-        ctx.fillStyle = "rgba(2, 6, 23, 0.62)";
+        // Ground shadow
+        ctx.fillStyle = "rgba(2, 6, 23, 0.45)";
         ctx.beginPath();
-        ctx.ellipse(0, sh * 0.14, sw * 0.62, sh * 0.54, 0, 0, Math.PI * 2);
+        ctx.roundRect(-w * 0.5 + 3, -h * 0.5 + 5, w, h, 8);
         ctx.fill();
 
         if (isPlayer) {
           ctx.shadowColor = selectedPaint.glow;
-          ctx.shadowBlur = 22 * sc;
+          ctx.shadowBlur = 16;
         }
 
-        // 3D Tire arches & wide rear tires
-        ctx.fillStyle = "#070b14";
-        const wheelW = Math.max(3, 5.5 * sc);
-        const wheelH = Math.max(7, 15 * sc);
-        ctx.beginPath();
-        ctx.roundRect(-sw * 0.54, -sh * 0.34, wheelW, wheelH, 2);
-        ctx.roundRect(sw * 0.54 - wheelW, -sh * 0.34, wheelW, wheelH, 2);
-        ctx.roundRect(-sw * 0.56, sh * 0.12, wheelW * 1.15, wheelH * 1.1, 2);
-        ctx.roundRect(sw * 0.56 - wheelW * 1.15, sh * 0.12, wheelW * 1.15, wheelH * 1.1, 2);
-        ctx.fill();
-
-        // Lower 3D skirt / body base (darker shaded side extrusion)
-        ctx.fillStyle = "#0f172a";
-        ctx.beginPath();
-        ctx.roundRect(-sw * 0.5, -sh * 0.48 + 3 * sc, sw, sh * 0.98, 10 * sc);
-        ctx.fill();
-
-        // Main sculpted aerodynamic body with vertical metallic gradient
-        const bodyGrad = ctx.createLinearGradient(-sw * 0.5, -sh * 0.5, sw * 0.5, sh * 0.5);
-        bodyGrad.addColorStop(0, accentColor);
-        bodyGrad.addColorStop(0.28, bodyColor);
-        bodyGrad.addColorStop(0.75, bodyColor);
-        bodyGrad.addColorStop(1, "#090d16");
-        ctx.fillStyle = bodyGrad;
-        ctx.beginPath();
-        ctx.roundRect(-sw * 0.49, -sh * 0.5, sw * 0.98, sh * 0.96, 10 * sc);
-        ctx.fill();
-
-        ctx.shadowBlur = 0;
-
-        // Side mirrors
-        ctx.fillStyle = bodyColor;
-        ctx.fillRect(-sw * 0.58, -sh * 0.16, sw * 0.11, 4 * sc);
-        ctx.fillRect(sw * 0.47, -sh * 0.16, sw * 0.11, 4 * sc);
-
-        // Hood center twin racing stripes & sculpted hood vents
-        ctx.fillStyle = accentColor;
-        ctx.globalAlpha = 0.85;
-        ctx.fillRect(-sw * 0.13, -sh * 0.47, sw * 0.09, sh * 0.28);
-        ctx.fillRect(sw * 0.04, -sh * 0.47, sw * 0.09, sh * 0.28);
-        ctx.globalAlpha = 1;
-
-        // Sloped 3D windshield (panoramic dark glass with sky reflection)
-        const glassGrad = ctx.createLinearGradient(0, -sh * 0.26, 0, sh * 0.02);
-        glassGrad.addColorStop(0, "#38bdf8");
-        glassGrad.addColorStop(0.22, "#0f172a");
-        glassGrad.addColorStop(1, "#020617");
-        ctx.fillStyle = glassGrad;
-        ctx.beginPath();
-        ctx.moveTo(-sw * 0.34, -sh * 0.24);
-        ctx.lineTo(sw * 0.34, -sh * 0.24);
-        ctx.lineTo(sw * 0.4, -sh * 0.03);
-        ctx.lineTo(-sw * 0.4, -sh * 0.03);
-        ctx.closePath();
-        ctx.fill();
-
-        // Raised 3D roof cabin
-        const roofGrad = ctx.createLinearGradient(0, -sh * 0.04, 0, sh * 0.2);
-        roofGrad.addColorStop(0, accentColor);
-        roofGrad.addColorStop(1, bodyColor);
-        ctx.fillStyle = roofGrad;
-        ctx.beginPath();
-        ctx.roundRect(-sw * 0.33, -sh * 0.03, sw * 0.66, sh * 0.23, 6 * sc);
-        ctx.fill();
-
-        // Rear sloped glass
+        // Wheels
         ctx.fillStyle = "#090d16";
-        ctx.beginPath();
-        ctx.moveTo(-sw * 0.34, sh * 0.19);
-        ctx.lineTo(sw * 0.34, sh * 0.19);
-        ctx.lineTo(sw * 0.29, sh * 0.33);
-        ctx.lineTo(-sw * 0.29, sh * 0.33);
-        ctx.closePath();
-        ctx.fill();
+        ctx.fillRect(-w * 0.5 - 2.5, -h * 0.34, 3.5, 13);
+        ctx.fillRect(w * 0.5 - 1, -h * 0.34, 3.5, 13);
+        ctx.fillRect(-w * 0.5 - 2.5, h * 0.16, 3.5, 13);
+        ctx.fillRect(w * 0.5 - 1, h * 0.16, 3.5, 13);
 
-        // Carbon-fiber GT rear wing / spoiler
-        ctx.fillStyle = "#020617";
-        ctx.beginPath();
-        ctx.roundRect(-sw * 0.52, sh * 0.36, sw * 1.04, 5.5 * sc, 2 * sc);
-        ctx.fill();
-        ctx.fillStyle = accentColor;
-        ctx.fillRect(-sw * 0.48, sh * 0.37, sw * 0.96, 1.5 * sc);
+        if (vehicleType === "semi") {
+          const cabH = 30;
+          const trailerTop = -h * 0.5 + cabH + 3;
+          const trailerH = h - cabH - 3;
 
-        // Headlight beams or 3D LED taillights
-        if (isPlayer) {
-          // Forward headlight cones onto the asphalt
-          const beamGrad = ctx.createLinearGradient(0, -sh * 0.5, 0, -sh * 1.65);
-          beamGrad.addColorStop(0, "rgba(254, 249, 195, 0.34)");
-          beamGrad.addColorStop(1, "rgba(254, 249, 195, 0)");
-          ctx.fillStyle = beamGrad;
+          // Semi-Truck trailer axles (extra tandem wheels on longer trailers)
+          ctx.fillRect(-w * 0.5 - 2.5, h * 0.5 - 16, 3.5, 12);
+          ctx.fillRect(w * 0.5 - 1, h * 0.5 - 16, 3.5, 12);
+          if (h > 140) {
+            ctx.fillRect(-w * 0.5 - 2.5, h * 0.5 - 32, 3.5, 12);
+            ctx.fillRect(w * 0.5 - 1, h * 0.5 - 32, 3.5, 12);
+          }
+
+          // Tractor cab (front, fixed proportional cab length)
+          ctx.fillStyle = bodyColor;
           ctx.beginPath();
-          ctx.moveTo(-sw * 0.4, -sh * 0.48);
-          ctx.lineTo(-sw * 0.85, -sh * 1.65);
-          ctx.lineTo(sw * 0.85, -sh * 1.65);
-          ctx.lineTo(sw * 0.4, -sh * 0.48);
-          ctx.closePath();
+          ctx.roundRect(-w * 0.46, -h * 0.5, w * 0.92, cabH, 7);
+          ctx.fill();
+          ctx.shadowBlur = 0;
+
+          // Cab windshield
+          ctx.fillStyle = "#0f172a";
+          ctx.beginPath();
+          ctx.roundRect(-w * 0.36, -h * 0.5 + 8, w * 0.72, 12, 3);
           ctx.fill();
 
-          // LED headlights
-          ctx.fillStyle = "#fef9c3";
-          ctx.fillRect(-sw * 0.4, -sh * 0.49, 8 * sc, 3 * sc);
-          ctx.fillRect(sw * 0.4 - 8 * sc, -sh * 0.49, 8 * sc, 3 * sc);
+          if (trailerVariant === "tanker" && h > 140) {
+            // Cylindrical metallic Oil Tanker trailer
+            const tankW = w * 0.92;
+            const tankX = -tankW * 0.5;
+            const tankGrad = ctx.createLinearGradient(tankX, 0, tankX + tankW, 0);
+            tankGrad.addColorStop(0, "#334155");
+            tankGrad.addColorStop(0.28, "#64748b");
+            tankGrad.addColorStop(0.5, "#94a3b8");
+            tankGrad.addColorStop(0.75, "#475569");
+            tankGrad.addColorStop(1, "#1e293b");
 
-          // Glowing red rear LED bar
-          ctx.shadowColor = "#f43f5e";
-          ctx.shadowBlur = 10 * sc;
-          ctx.fillStyle = "#fb7185";
-          ctx.fillRect(-sw * 0.42, sh * 0.43, sw * 0.84, 3 * sc);
+            ctx.fillStyle = tankGrad;
+            ctx.beginPath();
+            ctx.roundRect(tankX, trailerTop, tankW, trailerH, 16);
+            ctx.fill();
+
+            // Tanker reinforcement rings / straps & top hatches
+            ctx.fillStyle = "#1e293b";
+            const ringCount = 4;
+            for (let r = 1; r <= ringCount; r++) {
+              const ry = trailerTop + (trailerH / (ringCount + 1)) * r;
+              ctx.fillRect(tankX, ry - 1.5, tankW, 3);
+            }
+
+            // Top fuel inspection hatches along the center spine
+            ctx.fillStyle = "#0f172a";
+            for (let m = 1; m <= 3; m++) {
+              const my = trailerTop + (trailerH / 4) * m;
+              ctx.beginPath();
+              ctx.arc(0, my, 3.8, 0, Math.PI * 2);
+              ctx.fill();
+              ctx.strokeStyle = "#cbd5e1";
+              ctx.lineWidth = 1;
+              ctx.stroke();
+            }
+
+            // Rear hazard bumper bar
+            ctx.fillStyle = "#dc2626";
+            ctx.fillRect(-w * 0.36, trailerTop + trailerH - 4, w * 0.72, 3);
+          } else if (trailerVariant === "car_carrier") {
+            // Short semi-truck flatbed carrier hauling a full-size car on its deck with straps
+            ctx.fillStyle = "#334155";
+            ctx.beginPath();
+            ctx.roundRect(-w * 0.5, trailerTop, w, trailerH, 4);
+            ctx.fill();
+
+            // Carrier deck & side guide rails
+            ctx.fillStyle = "#1e293b";
+            ctx.fillRect(-w * 0.44, trailerTop + 3, w * 0.88, trailerH - 6);
+            ctx.fillStyle = "#64748b";
+            ctx.fillRect(-w * 0.48, trailerTop + 2, 2.5, trailerH - 4);
+            ctx.fillRect(w * 0.48 - 2.5, trailerTop + 2, 2.5, trailerH - 4);
+
+            // Full-size car positioned on the carrier deck
+            const cargo = carriedCar || { body: "#2563eb", accent: "#93c5fd", vehicleType: "sedan", w: 36, h: 68 };
+            const cw = cargo.w || 36;
+            const ch = cargo.h || 68;
+            const cy = trailerTop + (trailerH - ch) * 0.5;
+
+            ctx.fillStyle = cargo.body;
+            ctx.beginPath();
+            ctx.roundRect(-cw * 0.5, cy, cw, ch, 8);
+            ctx.fill();
+
+            // Cabin & windshields matching regular car size
+            ctx.fillStyle = "#0f172a";
+            ctx.beginPath();
+            ctx.roundRect(-cw * 0.36, cy + ch * 0.24, cw * 0.72, ch * 0.16, 4);
+            ctx.roundRect(-cw * 0.34, cy + ch * 0.67, cw * 0.68, ch * 0.13, 3);
+            ctx.fill();
+
+            ctx.fillStyle = cargo.accent;
+            ctx.beginPath();
+            ctx.roundRect(-cw * 0.34, cy + ch * 0.42, cw * 0.68, ch * 0.22, 4);
+            ctx.fill();
+
+            // Little tie-down straps secured across the front and rear of the car
+            ctx.fillStyle = "#f59e0b";
+            const frontStrapY = cy + ch * 0.16;
+            const rearStrapY = cy + ch * 0.84;
+            ctx.fillRect(-w * 0.48, frontStrapY - 1.2, w * 0.96, 2.4);
+            ctx.fillRect(-w * 0.48, rearStrapY - 1.2, w * 0.96, 2.4);
+
+            // Small strap buckles / anchor clips on the edges
+            ctx.fillStyle = "#fde68a";
+            ctx.fillRect(-cw * 0.5 - 1, frontStrapY - 2, 3, 4);
+            ctx.fillRect(cw * 0.5 - 2, frontStrapY - 2, 3, 4);
+            ctx.fillRect(-cw * 0.5 - 1, rearStrapY - 2, 3, 4);
+            ctx.fillRect(cw * 0.5 - 2, rearStrapY - 2, 3, 4);
+          } else if (trailerVariant === "two_car_carrier" && h > 140) {
+            // Long semi-truck carrier deck hauling two full-size cars with tie-down straps
+            ctx.fillStyle = "#334155";
+            ctx.beginPath();
+            ctx.roundRect(-w * 0.5, trailerTop, w, trailerH, 4);
+            ctx.fill();
+
+            // Carrier deck & metallic side rails
+            ctx.fillStyle = "#1e293b";
+            ctx.fillRect(-w * 0.44, trailerTop + 3, w * 0.88, trailerH - 6);
+            ctx.fillStyle = "#64748b";
+            ctx.fillRect(-w * 0.48, trailerTop + 2, 2.5, trailerH - 4);
+            ctx.fillRect(w * 0.48 - 2.5, trailerTop + 2, 2.5, trailerH - 4);
+
+            const defaultCar = { body: "#2563eb", accent: "#93c5fd", vehicleType: "sedan", w: 36, h: 68 };
+            const duo = Array.isArray(carriedCars) && carriedCars.length >= 2
+              ? [carriedCars[0], carriedCars[1]]
+              : [defaultCar, { ...defaultCar, body: "#dc2626", accent: "#fca5a5" }];
+
+            const slotH = (trailerH - 14) / 2;
+            duo.forEach((cargo, idx) => {
+              const cw = cargo.w || 36;
+              const ch = cargo.h || 68;
+              const slotTop = trailerTop + 7 + idx * slotH;
+              const cy = slotTop + Math.max(2, (slotH - ch) * 0.5);
+
+              // Full-size car body
+              ctx.fillStyle = cargo.body;
+              ctx.beginPath();
+              ctx.roundRect(-cw * 0.5, cy, cw, ch, 8);
+              ctx.fill();
+
+              // Windshields & cabin roof
+              ctx.fillStyle = "#0f172a";
+              ctx.beginPath();
+              ctx.roundRect(-cw * 0.36, cy + ch * 0.24, cw * 0.72, ch * 0.16, 4);
+              ctx.roundRect(-cw * 0.34, cy + ch * 0.67, cw * 0.68, ch * 0.13, 3);
+              ctx.fill();
+
+              ctx.fillStyle = cargo.accent;
+              ctx.beginPath();
+              ctx.roundRect(-cw * 0.34, cy + ch * 0.42, cw * 0.68, ch * 0.22, 4);
+              ctx.fill();
+
+              // Tie-down straps & anchor clips across each carried car
+              ctx.fillStyle = "#f59e0b";
+              const frontStrapY = cy + ch * 0.16;
+              const rearStrapY = cy + ch * 0.84;
+              ctx.fillRect(-w * 0.48, frontStrapY - 1.2, w * 0.96, 2.4);
+              ctx.fillRect(-w * 0.48, rearStrapY - 1.2, w * 0.96, 2.4);
+
+              ctx.fillStyle = "#fde68a";
+              ctx.fillRect(-cw * 0.5 - 1, frontStrapY - 2, 3, 4);
+              ctx.fillRect(cw * 0.5 - 2, frontStrapY - 2, 3, 4);
+              ctx.fillRect(-cw * 0.5 - 1, rearStrapY - 2, 3, 4);
+              ctx.fillRect(cw * 0.5 - 2, rearStrapY - 2, 3, 4);
+            });
+          } else if (trailerVariant === "rollup") {
+            // Color-matched enclosed roll-up compartment trailer (same color as cabin)
+            ctx.fillStyle = bodyColor;
+            ctx.beginPath();
+            ctx.roundRect(-w * 0.5, trailerTop, w, trailerH, 5);
+            ctx.fill();
+
+            // Subtle roof highlight & compartment frame
+            ctx.fillStyle = accentColor;
+            ctx.globalAlpha = 0.28;
+            ctx.fillRect(-w * 0.18, trailerTop + 4, w * 0.36, Math.max(8, trailerH - 18));
+            ctx.globalAlpha = 1;
+
+            ctx.strokeStyle = "rgba(15, 23, 42, 0.35)";
+            ctx.lineWidth = 1.4;
+            ctx.strokeRect(-w * 0.44, trailerTop + 5, w * 0.88, Math.max(10, trailerH - 16));
+
+            // Rear roll-up shutter door slats at the back of the compartment
+            const doorH = Math.min(14, Math.max(8, trailerH * 0.24));
+            const doorY = trailerTop + trailerH - doorH - 2;
+            ctx.fillStyle = "#cbd5e1";
+            ctx.fillRect(-w * 0.4, doorY, w * 0.8, doorH);
+            ctx.strokeStyle = "#475569";
+            ctx.lineWidth = 1;
+            for (let sy = doorY + 3; sy < doorY + doorH; sy += 3) {
+              ctx.beginPath();
+              ctx.moveTo(-w * 0.4, sy);
+              ctx.lineTo(w * 0.4, sy);
+              ctx.stroke();
+            }
+          } else if (trailerVariant === "flatbed" && h > 140) {
+            // Open flatbed trailer loaded with secured cargo crates & industrial drums
+            ctx.fillStyle = "#334155";
+            ctx.beginPath();
+            ctx.roundRect(-w * 0.5, trailerTop, w, trailerH, 4);
+            ctx.fill();
+
+            // Wood/steel deck planks
+            ctx.fillStyle = "#1e293b";
+            ctx.fillRect(-w * 0.44, trailerTop + 4, w * 0.88, trailerH - 8);
+
+            // Front large wooden shipping crate
+            ctx.fillStyle = "#b45309";
+            ctx.fillRect(-w * 0.38, trailerTop + 10, w * 0.76, 44);
+            ctx.strokeStyle = "#78350f";
+            ctx.lineWidth = 1.5;
+            ctx.strokeRect(-w * 0.38, trailerTop + 10, w * 0.76, 44);
+
+            // Middle cargo bundle (steel pipes / wrapped pallet)
+            ctx.fillStyle = "#64748b";
+            ctx.fillRect(-w * 0.36, trailerTop + 62, w * 0.72, 52);
+            ctx.fillStyle = "#94a3b8";
+            ctx.fillRect(-w * 0.24, trailerTop + 64, w * 0.14, 48);
+            ctx.fillRect(w * 0.1, trailerTop + 64, w * 0.14, 48);
+
+            // Rear cargo crate + blue industrial drums
+            ctx.fillStyle = "#92400e";
+            ctx.fillRect(-w * 0.38, trailerTop + 122, w * 0.42, 42);
+            ctx.fillStyle = "#1d4ed8";
+            ctx.beginPath();
+            ctx.arc(w * 0.2, trailerTop + 133, 7, 0, Math.PI * 2);
+            ctx.arc(w * 0.2, trailerTop + 153, 7, 0, Math.PI * 2);
+            ctx.fill();
+
+            // Tie-down ratchet straps across the cargo
+            ctx.fillStyle = "#f59e0b";
+            [28, 86, 142].forEach((offsetY) => {
+              if (trailerTop + offsetY < trailerTop + trailerH - 6) {
+                ctx.fillRect(-w * 0.48, trailerTop + offsetY, w * 0.96, 2.2);
+              }
+            });
+          } else if (trailerVariant === "containers" && h > 140) {
+            // Chassis frame + shipping container loaded on the trailer
+            ctx.fillStyle = "#1e293b";
+            ctx.beginPath();
+            ctx.roundRect(-w * 0.5, trailerTop, w, trailerH, 4);
+            ctx.fill();
+
+            const cStyle = containerStyle || { fill: "#cbd5e1", rib: "#94a3b8", trim: "#64748b" };
+            const contW = w * 0.92;
+            const contX = -contW * 0.5;
+            const contY = trailerTop + 3;
+            const contH = trailerH - 6;
+
+            // Main shipping container body with subtle lateral lighting gradient
+            const contGrad = ctx.createLinearGradient(contX, 0, contX + contW, 0);
+            contGrad.addColorStop(0, cStyle.trim);
+            contGrad.addColorStop(0.2, cStyle.fill);
+            contGrad.addColorStop(0.55, cStyle.fill);
+            contGrad.addColorStop(0.85, cStyle.rib);
+            contGrad.addColorStop(1, cStyle.trim);
+
+            ctx.fillStyle = contGrad;
+            ctx.beginPath();
+            ctx.roundRect(contX, contY, contW, contH, 3);
+            ctx.fill();
+
+            // Fine industrial speckle/grain texture along the container panels
+            ctx.fillStyle = "rgba(15, 23, 42, 0.14)";
+            for (let gy = contY + 5; gy < contY + contH - 5; gy += 6) {
+              const offsetA = ((gy * 7) % 19) - 9;
+              const offsetB = ((gy * 13) % 17) - 8;
+              ctx.fillRect(contX + contW * 0.28 + offsetA, gy, 1.5, 1.5);
+              ctx.fillRect(contX + contW * 0.68 + offsetB, gy + 2, 1.5, 1.5);
+            }
+
+            // Corrugated ribs with shadow groove + top highlight edge
+            for (let ry = contY + 9; ry < contY + contH - 8; ry += 9) {
+              ctx.fillStyle = "rgba(15, 23, 42, 0.28)";
+              ctx.fillRect(contX + 3, ry, contW - 6, 2.2);
+
+              ctx.fillStyle = "rgba(255, 255, 255, 0.22)";
+              ctx.fillRect(contX + 3, ry + 2.2, contW - 6, 1.2);
+            }
+
+            // Inner beveled edge highlight & outer structural frame border
+            ctx.strokeStyle = "rgba(255, 255, 255, 0.24)";
+            ctx.lineWidth = 1;
+            ctx.strokeRect(contX + 2.5, contY + 2.5, contW - 5, contH - 5);
+
+            ctx.strokeStyle = cStyle.trim;
+            ctx.lineWidth = 1.8;
+            ctx.strokeRect(contX + 1, contY + 1, contW - 2, contH - 2);
+
+            // Corner twist-lock castings
+            ctx.fillStyle = "#0f172a";
+            const lockSize = 3.5;
+            ctx.fillRect(contX + 0.5, contY + 0.5, lockSize, lockSize);
+            ctx.fillRect(contX + contW - lockSize - 0.5, contY + 0.5, lockSize, lockSize);
+            ctx.fillRect(contX + 0.5, contY + contH - lockSize - 0.5, lockSize, lockSize);
+            ctx.fillRect(contX + contW - lockSize - 0.5, contY + contH - lockSize - 0.5, lockSize, lockSize);
+          } else {
+            // Cargo trailer (always dark grayish metallic, scaled to short or long variant)
+            ctx.fillStyle = "#475569";
+            ctx.beginPath();
+            ctx.roundRect(-w * 0.5, trailerTop, w, trailerH, 5);
+            ctx.fill();
+
+            // Trailer roof ribbing & metallic panels
+            ctx.fillStyle = "#334155";
+            ctx.fillRect(-w * 0.14, trailerTop + 3, w * 0.28, trailerH - 6);
+            ctx.strokeStyle = "#1e293b";
+            ctx.lineWidth = 1.8;
+            ctx.strokeRect(-w * 0.44, trailerTop + 5, w * 0.88, trailerH - 10);
+          }
+        } else if (vehicleType === "suv") {
+          // Boxy SUV body
+          ctx.fillStyle = bodyColor;
+          ctx.beginPath();
+          ctx.roundRect(-w * 0.5, -h * 0.5, w, h, 8);
+          ctx.fill();
+          ctx.shadowBlur = 0;
+
+          if (isConvertible) {
+            if (closedFabricTop) {
+              // Front windshield + full black fabric soft-top covering the roof and rear cabin deck
+              ctx.fillStyle = "#0f172a";
+              ctx.beginPath();
+              ctx.roundRect(-w * 0.36, -h * 0.31, w * 0.72, h * 0.14, 4);
+              ctx.fill();
+
+              const topX = -w * 0.38;
+              const topY = -h * 0.16;
+              const topW = w * 0.76;
+              const topH = h * 0.51;
+              ctx.fillStyle = "#0d111a";
+              ctx.beginPath();
+              ctx.roundRect(topX, topY, topW, topH, 7);
+              ctx.fill();
+
+              // Rear fabric window & subtle stitching/fabric ribs across the full soft-top
+              ctx.fillStyle = "#090d16";
+              ctx.beginPath();
+              ctx.roundRect(-w * 0.3, topY + topH - h * 0.14, w * 0.6, h * 0.1, 3);
+              ctx.fill();
+
+              ctx.strokeStyle = "rgba(148, 163, 184, 0.22)";
+              ctx.lineWidth = 1;
+              ctx.strokeRect(topX + 2, topY + 2, topW - 4, topH - 4);
+
+              for (let fy = topY + 6; fy < topY + topH - h * 0.15; fy += 5.5) {
+                ctx.fillStyle = "rgba(255, 255, 255, 0.08)";
+                ctx.fillRect(topX + 4, fy, topW - 8, 1.4);
+              }
+            } else {
+              // Open-top SUV convertible interior with windshield trim, side mirrors, steering & seats
+              ctx.strokeStyle = "#cbd5e1";
+              ctx.lineWidth = 1.6;
+              ctx.beginPath();
+              ctx.roundRect(-w * 0.37, -h * 0.32, w * 0.74, h * 0.14, 4);
+              ctx.stroke();
+
+              ctx.fillStyle = "#0f172a";
+              ctx.beginPath();
+              ctx.roundRect(-w * 0.36, -h * 0.31, w * 0.72, h * 0.13, 3);
+              ctx.fill();
+
+              // Side mirrors
+              ctx.fillStyle = bodyColor;
+              ctx.fillRect(-w * 0.5 - 3.5, -h * 0.2, 4, 6);
+              ctx.fillRect(w * 0.5 - 0.5, -h * 0.2, 4, 6);
+
+              // Open cockpit & dashboard/steering detail
+              ctx.fillStyle = "#162033";
+              ctx.beginPath();
+              ctx.roundRect(-w * 0.36, -h * 0.17, w * 0.72, h * 0.38, 5);
+              ctx.fill();
+
+              ctx.strokeStyle = "#94a3b8";
+              ctx.lineWidth = 1.4;
+              ctx.beginPath();
+              ctx.arc(-w * 0.14, -h * 0.12, 3.2, 0, Math.PI * 2);
+              ctx.stroke();
+
+              // Front & rear sculpted seats + headrests
+              ctx.fillStyle = "#334155";
+              ctx.beginPath();
+              ctx.roundRect(-w * 0.29, -h * 0.11, w * 0.23, h * 0.13, 3);
+              ctx.roundRect(w * 0.06, -h * 0.11, w * 0.23, h * 0.13, 3);
+              ctx.roundRect(-w * 0.29, h * 0.04, w * 0.23, h * 0.12, 3);
+              ctx.roundRect(w * 0.06, h * 0.04, w * 0.23, h * 0.12, 3);
+              ctx.fill();
+
+              ctx.fillStyle = "#94a3b8";
+              ctx.beginPath();
+              ctx.roundRect(-w * 0.26, -h * 0.03, w * 0.17, 3.2, 1.5);
+              ctx.roundRect(w * 0.09, -h * 0.03, w * 0.17, 3.2, 1.5);
+              ctx.roundRect(-w * 0.26, h * 0.11, w * 0.17, 3, 1.5);
+              ctx.roundRect(w * 0.09, h * 0.11, w * 0.17, 3, 1.5);
+              ctx.fill();
+
+              // Sleek rear tonneau deck behind the cabin
+              ctx.fillStyle = bodyColor;
+              ctx.beginPath();
+              ctx.roundRect(-w * 0.35, h * 0.22, w * 0.7, h * 0.14, 4);
+              ctx.fill();
+              ctx.strokeStyle = "rgba(15, 23, 42, 0.35)";
+              ctx.lineWidth = 1;
+              ctx.strokeRect(-w * 0.32, h * 0.24, w * 0.64, h * 0.1);
+            }
+          } else {
+            // Front & rear windshields
+            ctx.fillStyle = "#0f172a";
+            ctx.beginPath();
+            ctx.roundRect(-w * 0.36, -h * 0.26, w * 0.72, h * 0.17, 4);
+            ctx.roundRect(-w * 0.34, h * 0.17, w * 0.68, h * 0.14, 3);
+            ctx.fill();
+
+            // Sedan roof (either panoramic glass roof or painted roof)
+            if (hasGlassRoof) {
+              const roofX = -w * 0.34;
+              const roofY = -h * 0.08;
+              const roofW = w * 0.68;
+              const roofH = h * 0.24;
+              ctx.fillStyle = "#0b192c";
+              ctx.beginPath();
+              ctx.roundRect(roofX, roofY, roofW, roofH, 4);
+              ctx.fill();
+              ctx.strokeStyle = "rgba(186, 230, 253, 0.58)";
+              ctx.lineWidth = 1.2;
+              ctx.stroke();
+              ctx.fillStyle = "rgba(186, 230, 253, 0.28)";
+              ctx.fillRect(roofX + 3, roofY + 2, roofW - 6, 3);
+            } else {
+              ctx.fillStyle = accentColor;
+              ctx.beginPath();
+              ctx.roundRect(-w * 0.34, -h * 0.08, w * 0.68, h * 0.24, 4);
+              ctx.fill();
+            }
+          }
         } else {
-          // Traffic car glowing taillights & rear diffuser
-          ctx.shadowColor = "#ef4444";
-          ctx.shadowBlur = 9 * sc;
-          ctx.fillStyle = "#ff2e55";
-          ctx.fillRect(-sw * 0.42, sh * 0.42, 9 * sc, 3.5 * sc);
-          ctx.fillRect(sw * 0.42 - 9 * sc, sh * 0.42, 9 * sc, 3.5 * sc);
+          // Sport car (sleek with racing stripes & prominent GT rear spoiler)
+          ctx.fillStyle = bodyColor;
+          ctx.beginPath();
+          ctx.roundRect(-w * 0.5, -h * 0.5, w, h, 10);
+          ctx.fill();
+          ctx.shadowBlur = 0;
+
+          // Twin hood stripes
+          ctx.fillStyle = accentColor;
+          ctx.fillRect(-w * 0.14, -h * 0.47, w * 0.09, h * 0.22);
+          ctx.fillRect(w * 0.05, -h * 0.47, w * 0.09, h * 0.22);
+
+          // Front windshield & cabin (convertible roadster cabin, glass roof, or standard roof)
+          if (isConvertible) {
+            if (closedFabricTop) {
+              // Front windshield + full black fabric soft-top covering the cabin & rear deck
+              ctx.fillStyle = "#0f172a";
+              ctx.beginPath();
+              ctx.roundRect(-w * 0.36, -h * 0.25, w * 0.72, h * 0.12, 4);
+              ctx.fill();
+
+              const topX = -w * 0.38;
+              const topY = -h * 0.12;
+              const topW = w * 0.76;
+              const topH = h * 0.44;
+              ctx.fillStyle = "#0d111a";
+              ctx.beginPath();
+              ctx.roundRect(topX, topY, topW, topH, 6);
+              ctx.fill();
+
+              ctx.fillStyle = "#090d16";
+              ctx.beginPath();
+              ctx.roundRect(-w * 0.28, topY + topH - h * 0.12, w * 0.56, h * 0.08, 3);
+              ctx.fill();
+
+              ctx.strokeStyle = "rgba(148, 163, 184, 0.22)";
+              ctx.lineWidth = 1;
+              ctx.strokeRect(topX + 2, topY + 2, topW - 4, topH - 4);
+
+              for (let fy = topY + 5; fy < topY + topH - h * 0.13; fy += 5) {
+                ctx.fillStyle = "rgba(255, 255, 255, 0.08)";
+                ctx.fillRect(topX + 4, fy, topW - 8, 1.3);
+              }
+            } else {
+              ctx.strokeStyle = "#cbd5e1";
+              ctx.lineWidth = 1.5;
+              ctx.beginPath();
+              ctx.roundRect(-w * 0.37, -h * 0.25, w * 0.74, h * 0.12, 4);
+              ctx.stroke();
+
+              ctx.fillStyle = "#0f172a";
+              ctx.beginPath();
+              ctx.roundRect(-w * 0.36, -h * 0.24, w * 0.72, h * 0.11, 4);
+              ctx.fill();
+
+              ctx.fillStyle = bodyColor;
+              ctx.fillRect(-w * 0.5 - 3, -h * 0.17, 3.5, 5.5);
+              ctx.fillRect(w * 0.5 - 0.5, -h * 0.17, 3.5, 5.5);
+
+              ctx.fillStyle = "#162033";
+              ctx.beginPath();
+              ctx.roundRect(-w * 0.34, -h * 0.11, w * 0.68, h * 0.32, 4);
+              ctx.fill();
+
+              ctx.strokeStyle = "#94a3b8";
+              ctx.lineWidth = 1.3;
+              ctx.beginPath();
+              ctx.arc(-w * 0.13, -h * 0.07, 2.8, 0, Math.PI * 2);
+              ctx.stroke();
+
+              // Sport bucket seats, headrests & roll hoops
+              ctx.fillStyle = "#334155";
+              ctx.beginPath();
+              ctx.roundRect(-w * 0.27, -h * 0.06, w * 0.21, h * 0.17, 3);
+              ctx.roundRect(w * 0.06, -h * 0.06, w * 0.21, h * 0.17, 3);
+              ctx.fill();
+
+              ctx.fillStyle = "#94a3b8";
+              ctx.beginPath();
+              ctx.roundRect(-w * 0.24, h * 0.02, w * 0.15, 3, 1.5);
+              ctx.roundRect(w * 0.09, h * 0.02, w * 0.15, 3, 1.5);
+              ctx.fill();
+
+              ctx.strokeStyle = "#cbd5e1";
+              ctx.lineWidth = 1.5;
+              ctx.strokeRect(-w * 0.24, h * 0.08, w * 0.15, 4);
+              ctx.strokeRect(w * 0.09, h * 0.08, w * 0.15, 4);
+            }
+          } else if (hasGlassRoof) {
+            const roofX = -w * 0.32;
+            const roofY = -h * 0.02;
+            const roofW = w * 0.64;
+            const roofH = h * 0.22;
+            ctx.fillStyle = "#0b192c";
+            ctx.beginPath();
+            ctx.roundRect(roofX, roofY, roofW, roofH, 4);
+            ctx.fill();
+            ctx.strokeStyle = "rgba(186, 230, 253, 0.58)";
+            ctx.lineWidth = 1.2;
+            ctx.stroke();
+            ctx.fillStyle = "rgba(186, 230, 253, 0.28)";
+            ctx.fillRect(roofX + 3, roofY + 2, roofW - 6, 3);
+          } else {
+            ctx.fillStyle = accentColor;
+            ctx.beginPath();
+            ctx.roundRect(-w * 0.32, -h * 0.02, w * 0.64, h * 0.22, 4);
+            ctx.fill();
+          }
+
+          // Prominent GT rear wing / spoiler with side endplates & mounting struts
+          ctx.fillStyle = "#0f172a";
+          ctx.fillRect(-w * 0.28, h * 0.31, 3.5, 6);
+          ctx.fillRect(w * 0.28 - 3.5, h * 0.31, 3.5, 6);
+          ctx.fillStyle = "#020617";
+          ctx.beginPath();
+          ctx.roundRect(-w * 0.54, h * 0.35, w * 1.08, 6.5, 2);
+          ctx.fill();
+          ctx.fillStyle = accentColor;
+          ctx.fillRect(-w * 0.5, h * 0.365, w, 2);
+          ctx.fillRect(-w * 0.55, h * 0.33, 2.5, 10);
+          ctx.fillRect(w * 0.55 - 2.5, h * 0.33, 2.5, 10);
+        }
+
+        // Headlights / Taillights
+        if (isPlayer) {
+          ctx.fillStyle = "#fef9c3";
+          ctx.fillRect(-w * 0.36, -h * 0.5 + 2, 7, 3.5);
+          ctx.fillRect(w * 0.36 - 7, -h * 0.5 + 2, 7, 3.5);
+
+          ctx.fillStyle = "#fb7185";
+          ctx.fillRect(-w * 0.36, h * 0.5 - 4.5, 7, 3);
+          ctx.fillRect(w * 0.36 - 7, h * 0.5 - 4.5, 7, 3);
+        } else {
+          ctx.fillStyle = "#ef4444";
+          ctx.fillRect(-w * 0.36, h * 0.5 - 5, 7, 3.5);
+          ctx.fillRect(w * 0.36 - 7, h * 0.5 - 5, 7, 3.5);
         }
 
         ctx.restore();
@@ -955,179 +2028,81 @@
       function render() {
         ctx.clearRect(0, 0, stageWidth, stageHeight);
 
-        const horizonY = stageHeight * 0.24;
-        const { roadLeft, roadRight, roadWidth } = getRoadBounds();
-        const roadCenter = (roadLeft + roadRight) * 0.5;
-        const topRoadWidth = roadWidth * 0.26;
-        const topLeft = roadCenter - topRoadWidth * 0.5;
-        const topRight = roadCenter + topRoadWidth * 0.5;
+        const { roadLeft, roadRight, roadWidth, laneWidth } = getRoadBounds();
 
-        // 1. Cyber Horizon Sky & Distant Synthwave Cityscape
-        const skyGrad = ctx.createLinearGradient(0, 0, 0, horizonY);
-        skyGrad.addColorStop(0, "#050811");
-        skyGrad.addColorStop(0.65, "#111936");
-        skyGrad.addColorStop(1, "#311042");
-        ctx.fillStyle = skyGrad;
-        ctx.fillRect(0, 0, stageWidth, horizonY + 2);
+        // Grass / Shoulder backdrop
+        ctx.fillStyle = "#0b1322";
+        ctx.fillRect(0, 0, stageWidth, stageHeight);
 
-        // Glowing horizon sun / atmospheric halo
-        const sunGrad = ctx.createRadialGradient(roadCenter, horizonY, 4, roadCenter, horizonY, stageWidth * 0.36);
-        sunGrad.addColorStop(0, "rgba(232, 121, 249, 0.55)");
-        sunGrad.addColorStop(0.45, "rgba(56, 189, 248, 0.22)");
-        sunGrad.addColorStop(1, "rgba(15, 23, 42, 0)");
-        ctx.fillStyle = sunGrad;
-        ctx.fillRect(0, 0, stageWidth, horizonY);
+        // Asphalt road surface
+        ctx.fillStyle = "#161f33";
+        ctx.fillRect(roadLeft, 0, roadWidth, stageHeight);
 
-        // Distant skyline silhouettes on the horizon
-        ctx.fillStyle = "#080c18";
-        const buildingPattern = [26, 42, 18, 52, 30, 46, 22, 38, 48, 28, 35, 20];
-        const bWidth = stageWidth / buildingPattern.length;
-        buildingPattern.forEach((bh, idx) => {
-          const bx = idx * bWidth;
-          ctx.fillRect(bx, horizonY - bh * 0.65, bWidth - 2, bh * 0.65);
-        });
+        // Road edge shoulders
+        ctx.fillStyle = "#38bdf8";
+        ctx.fillRect(roadLeft - 3, 0, 3, stageHeight);
+        ctx.fillStyle = "#a855f7";
+        ctx.fillRect(roadRight, 0, 3, stageHeight);
 
-        // 2. Ground / Side Terrain below horizon
-        const groundGrad = ctx.createLinearGradient(0, horizonY, 0, stageHeight);
-        groundGrad.addColorStop(0, "#090f1d");
-        groundGrad.addColorStop(1, "#050912");
-        ctx.fillStyle = groundGrad;
-        ctx.fillRect(0, horizonY, stageWidth, stageHeight - horizonY);
-
-        // Moving 3D roadside light pylons / grid lines for strong speed sensation
-        const pylonSteps = 8;
-        for (let i = 0; i < pylonSteps; i++) {
-          const rawY = ((i * (stageHeight / pylonSteps) + roadScroll * 2.4) % stageHeight);
-          const pLeft = projectRoadPoint(roadLeft - 14, rawY);
-          const pRight = projectRoadPoint(roadRight + 14, rawY);
-          if (pLeft.y > horizonY + 2) {
-            const postH = 26 * pLeft.scale;
-            const postW = Math.max(2, 3.5 * pLeft.scale);
-            ctx.fillStyle = "rgba(6, 182, 212, 0.45)";
-            ctx.fillRect(pLeft.x - postW, pLeft.y - postH, postW, postH);
-            ctx.fillStyle = "#67e8f9";
-            ctx.fillRect(pLeft.x - postW, pLeft.y - postH, postW * 1.6, 2.5 * pLeft.scale);
-
-            ctx.fillStyle = "rgba(168, 85, 247, 0.45)";
-            ctx.fillRect(pRight.x, pRight.y - postH, postW, postH);
-            ctx.fillStyle = "#e879f9";
-            ctx.fillRect(pRight.x - postW * 0.6, pRight.y - postH, postW * 1.6, 2.5 * pRight.scale);
-          }
-        }
-
-        // 3. 3D Perspective Trapezoid Highway Asphalt
-        const roadGrad = ctx.createLinearGradient(0, horizonY, 0, stageHeight);
-        roadGrad.addColorStop(0, "#0f172a");
-        roadGrad.addColorStop(0.35, "#172033");
-        roadGrad.addColorStop(1, "#1e293b");
-        ctx.fillStyle = roadGrad;
-        ctx.beginPath();
-        ctx.moveTo(topLeft, horizonY);
-        ctx.lineTo(topRight, horizonY);
-        ctx.lineTo(roadRight, stageHeight);
-        ctx.lineTo(roadLeft, stageHeight);
-        ctx.closePath();
-        ctx.fill();
-
-        // 3D Raised Neon Guardrails along left & right edges
-        ctx.strokeStyle = "#06b6d4";
-        ctx.lineWidth = 3.5;
-        ctx.beginPath();
-        ctx.moveTo(topLeft, horizonY);
-        ctx.lineTo(roadLeft, stageHeight);
-        ctx.stroke();
-
-        ctx.strokeStyle = "#a855f7";
-        ctx.lineWidth = 3.5;
-        ctx.beginPath();
-        ctx.moveTo(topRight, horizonY);
-        ctx.lineTo(roadRight, stageHeight);
-        ctx.stroke();
-
-        // 4. Perspective Dashed Lane Dividers
-        const dashSegment = 80;
+        // Dashed lane markings
+        ctx.strokeStyle = "rgba(226, 232, 240, 0.28)";
+        ctx.lineWidth = 3;
+        ctx.setLineDash([28, 28]);
+        ctx.lineDashOffset = -roadScroll;
         for (let lane = 1; lane < LANE_COUNT; lane++) {
-          const laneRatio = lane / LANE_COUNT;
-          const worldLaneX = roadLeft + laneRatio * roadWidth;
-          for (let wy = -dashSegment + (roadScroll % dashSegment); wy < stageHeight + dashSegment; wy += dashSegment) {
-            const p1 = projectRoadPoint(worldLaneX, Math.max(0, wy));
-            const p2 = projectRoadPoint(worldLaneX, Math.min(stageHeight, wy + dashSegment * 0.48));
-            if (p2.y <= horizonY + 1 || p1.y >= stageHeight) continue;
-            ctx.strokeStyle = `rgba(226, 232, 240, ${0.14 + 0.34 * p1.persp})`;
-            ctx.lineWidth = Math.max(1, 3.2 * p1.scale);
-            ctx.beginPath();
-            ctx.moveTo(p1.x, p1.y);
-            ctx.lineTo(p2.x, p2.y);
-            ctx.stroke();
-          }
-        }
-
-        // Horizon glow seam
-        ctx.strokeStyle = "rgba(232, 121, 249, 0.65)";
-        ctx.lineWidth = 2;
-        ctx.beginPath();
-        ctx.moveTo(0, horizonY);
-        ctx.lineTo(stageWidth, horizonY);
-        ctx.stroke();
-
-        // 5. Perspective-Projected Coins
-        coins.forEach((c) => {
-          const proj = projectRoadPoint(c.x, c.y);
-          if (proj.y < horizonY) return;
-          const squeeze = Math.max(0.35, Math.abs(Math.cos(c.spinPhase)));
-          const r = c.r * proj.scale * 1.15;
-
-          ctx.save();
-          ctx.translate(proj.x, proj.y);
-
-          // Ground shadow under floating coin
-          ctx.fillStyle = "rgba(2, 6, 23, 0.5)";
+          const lx = roadLeft + lane * laneWidth;
           ctx.beginPath();
-          ctx.ellipse(0, r * 0.95, r * 0.75, r * 0.3, 0, 0, Math.PI * 2);
-          ctx.fill();
+          ctx.moveTo(lx, 0);
+          ctx.lineTo(lx, stageHeight);
+          ctx.stroke();
+        }
+        ctx.setLineDash([]);
 
+        // Coins (Gold Coins & Purple Upgrade Coins)
+        coins.forEach((c) => {
+          const squeeze = Math.max(0.35, Math.abs(Math.cos(c.spinPhase)));
+          ctx.save();
+          ctx.translate(c.x, c.y);
           ctx.scale(squeeze, 1);
 
           if (c.isUpgradeCoin) {
             ctx.shadowColor = "#c084fc";
-            ctx.shadowBlur = 14 * proj.scale;
+            ctx.shadowBlur = 12;
             ctx.fillStyle = "#a855f7";
             ctx.beginPath();
-            ctx.arc(0, 0, r, 0, Math.PI * 2);
+            ctx.arc(0, 0, c.r, 0, Math.PI * 2);
             ctx.fill();
 
-            ctx.lineWidth = Math.max(1, 2 * proj.scale);
+            ctx.lineWidth = 2;
             ctx.strokeStyle = "#f3e8ff";
             ctx.stroke();
 
             ctx.fillStyle = "#f3e8ff";
-            ctx.font = `900 ${Math.max(7, Math.round(10 * proj.scale))}px Inter, sans-serif`;
+            ctx.font = "900 10px Inter, sans-serif";
             ctx.textAlign = "center";
             ctx.textBaseline = "middle";
             ctx.fillText("★", 0, 0.5);
           } else {
             ctx.shadowColor = "#f59e0b";
-            ctx.shadowBlur = 10 * proj.scale;
+            ctx.shadowBlur = 10;
             ctx.fillStyle = "#fbbf24";
             ctx.beginPath();
-            ctx.arc(0, 0, r, 0, Math.PI * 2);
+            ctx.arc(0, 0, c.r, 0, Math.PI * 2);
             ctx.fill();
 
-            ctx.lineWidth = Math.max(1, 2 * proj.scale);
+            ctx.lineWidth = 2;
             ctx.strokeStyle = "#fef3c7";
             ctx.stroke();
           }
           ctx.restore();
         });
 
-        // 6. Traffic Cars sorted back-to-front (painter's algorithm for true 3D overlap)
-        const sortedTraffic = [...trafficCars].sort((a, b) => a.y - b.y);
-        sortedTraffic.forEach((car) => {
-          if (car.y + car.h < 0) return;
-          drawCar(car.x, car.y, car.w, car.h, car.body, car.accent, 0, false);
+        // Traffic Cars
+        trafficCars.forEach((car) => {
+          drawCar(car.x, car.y, car.w, car.h, car.body, car.accent, 0, false, car.vehicleType, car.trailerVariant || "box", car.containerStyle || null, car.carriedCar || null, car.carriedCars || null, Boolean(car.hasGlassRoof), Boolean(car.isConvertible), Boolean(car.closedFabricTop));
         });
 
-        // 7. Player Car in foreground
+        // Player Car
         drawCar(
           player.x,
           player.y,
@@ -1136,30 +2111,29 @@
           selectedPaint.body,
           selectedPaint.accent,
           player.tilt,
-          true
+          true,
+          selectedVehicleType.id
         );
 
-        // 8. Particles (projected onto 3D road plane)
+        // Particles
         particles.forEach((p) => {
-          const proj = projectRoadPoint(p.x, p.y);
           ctx.save();
           ctx.globalAlpha = Math.max(0, p.life / p.maxLife);
           ctx.fillStyle = p.color;
           ctx.beginPath();
-          ctx.arc(proj.x, proj.y, p.size * proj.scale, 0, Math.PI * 2);
+          ctx.arc(p.x, p.y, p.size, 0, Math.PI * 2);
           ctx.fill();
           ctx.restore();
         });
 
-        // 9. Floating Score / Coin Popups
+        // Floating Score / Coin Popups
         floatingPopups.forEach((f) => {
-          const proj = projectRoadPoint(f.x, f.y);
           ctx.save();
           ctx.globalAlpha = Math.max(0, Math.min(1, f.life * 1.4));
           ctx.font = "800 12px Inter, sans-serif";
           ctx.textAlign = "center";
           ctx.fillStyle = f.color;
-          ctx.fillText(f.text, proj.x, proj.y);
+          ctx.fillText(f.text, f.x, f.y);
           ctx.restore();
         });
       }
