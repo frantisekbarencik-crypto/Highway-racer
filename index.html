@@ -124,6 +124,11 @@
       z-index: 20;
     }
 
+    .overlay-card.hidden {
+      display: none !important;
+      pointer-events: none !important;
+    }
+
     .panel-box {
       width: 100%;
       max-width: 400px;
@@ -302,6 +307,40 @@
       opacity: 1;
     }
 
+    .exit-run-btn {
+      position: absolute;
+      top: 12px;
+      right: 12px;
+      z-index: 16;
+      padding: 7px 12px;
+      border-radius: 10px;
+      font-size: 11px;
+      font-weight: 800;
+      letter-spacing: 0.06em;
+      text-transform: uppercase;
+      color: #f8fafc;
+      background: rgba(15, 23, 42, 0.85);
+      border: 1px solid rgba(248, 113, 113, 0.45);
+      backdrop-filter: blur(6px);
+      box-shadow: 0 6px 16px rgba(0, 0, 0, 0.45);
+      cursor: pointer;
+      transition: transform 0.12s ease, background 0.15s ease, border-color 0.15s ease;
+    }
+
+    .exit-run-btn:hover {
+      background: rgba(185, 28, 28, 0.88);
+      border-color: #fca5a5;
+    }
+
+    .exit-run-btn:active {
+      transform: scale(0.95);
+    }
+
+    .exit-run-btn.hidden {
+      display: none !important;
+      pointer-events: none !important;
+    }
+
     @media (max-width: 480px) {
       .game-shell {
         padding: 8px 10px 10px;
@@ -360,6 +399,7 @@
     <main class="stage-wrap" id="stageWrap">
       <canvas id="roadCanvas"></canvas>
       <div class="toast-msg" id="toastMsg"></div>
+      <button type="button" class="exit-run-btn hidden" id="exitRunBtn" aria-label="Exit Current Run">✕ EXIT</button>
 
       <!-- Start Screen -->
       <div class="overlay-card menu-overlay" id="startOverlay">
@@ -393,7 +433,7 @@
           <h2 class="text-xl font-black text-white mt-1">Car Garage</h2>
           <p class="text-xs text-slate-300 mt-1">Choose your vehicle type and paint color</p>
 
-          <div class="grid grid-cols-5 gap-1.5 mt-3 mb-2" id="vehicleTypeGrid" role="group" aria-label="Select Vehicle Type"></div>
+          <div class="grid grid-cols-4 gap-1.5 mt-3 mb-2" id="vehicleTypeGrid" role="group" aria-label="Select Vehicle Type"></div>
           <div class="swatch-grid" id="swatchGrid" role="group" aria-label="Select Car Paint"></div>
           <div class="text-xs font-bold text-cyan-300 mb-4" id="selectedPaintLabel">Sport • Red</div>
 
@@ -478,7 +518,6 @@
 
   <script>
     (() => {
-      // Storage helpers with safe fallback
       function loadStoredInt(key, fallback = 0) {
         try {
           const val = parseInt(localStorage.getItem(key), 10);
@@ -491,9 +530,7 @@
       function saveStoredInt(key, value) {
         try {
           localStorage.setItem(key, String(Math.floor(value)));
-        } catch (err) {
-          // Ignore storage quota / sandbox restrictions
-        }
+        } catch (err) {}
       }
 
       function loadStoredStr(key, fallback = "") {
@@ -507,9 +544,7 @@
       function saveStoredStr(key, value) {
         try {
           localStorage.setItem(key, value);
-        } catch (err) {
-          // Ignore storage restrictions
-        }
+        } catch (err) {}
       }
 
       // DOM References
@@ -525,6 +560,7 @@
       const hudNitroBar = document.getElementById("hudNitroBar");
       const speedReadout = document.getElementById("speedReadout");
       const toastMsg = document.getElementById("toastMsg");
+      const exitRunBtn = document.getElementById("exitRunBtn");
 
       const startOverlay = document.getElementById("startOverlay");
       const shopOverlay = document.getElementById("shopOverlay");
@@ -593,6 +629,7 @@
       }
 
       const VEHICLE_TYPES = [
+        { id: "bike", name: "Motorcycle", w: 22, h: 66 },
         { id: "sport", name: "Sport", w: 42, h: 88 },
         { id: "supercar", name: "Supercar", w: 45, h: 92 },
         { id: "sedan", name: "Sedan", w: 42, h: 90 },
@@ -611,7 +648,7 @@
       ];
 
       let selectedPaint = CAR_PAINTS.find((p) => p.id === loadStoredStr("neon_racer_paint", "red")) || CAR_PAINTS[4];
-      let selectedVehicleType = VEHICLE_TYPES.find((v) => v.id === loadStoredStr("neon_racer_vehicle", "sport")) || VEHICLE_TYPES[0];
+      let selectedVehicleType = VEHICLE_TYPES.find((v) => v.id === loadStoredStr("neon_racer_vehicle", "sport")) || VEHICLE_TYPES[1];
 
       // Synthesized Sound Effects (Tone.js)
       let audioReady = false;
@@ -634,9 +671,7 @@
           }).toDestination();
           crashNoise.volume.value = -8;
           audioReady = true;
-        } catch (err) {
-          // Ignore audio unlock restrictions
-        }
+        } catch (err) {}
       }
 
       function playCoinSound(isUpgradeCoin) {
@@ -657,7 +692,6 @@
         } catch (err) {}
       }
 
-      // Toast helper
       let toastTimer = null;
       function showToast(text) {
         if (!toastMsg) return;
@@ -673,7 +707,7 @@
       function renderPaintSwatches() {
         if (vehicleTypeGrid) {
           vehicleTypeGrid.innerHTML = "";
-          vehicleTypeGrid.className = "grid grid-cols-3 gap-1.5 mt-3 mb-2";
+          vehicleTypeGrid.className = "grid grid-cols-4 gap-1.5 mt-3 mb-2";
           VEHICLE_TYPES.forEach((vType) => {
             const vBtn = document.createElement("button");
             vBtn.type = "button";
@@ -810,7 +844,7 @@
       const LANE_COUNT = 4;
       let stageWidth = 420;
       let stageHeight = 640;
-      let gameState = "menu"; // "menu" | "playing" | "gameover"
+      let gameState = "menu"; // "menu" | "playing" | "exiting" | "gameover"
 
       let score = 0;
       let runCoins = 0;
@@ -824,13 +858,19 @@
       let shiftPauseTimer = 0;
       let trafficSpawnTimer = 0;
       let coinSpawnTimer = 0;
+      let exitAnim = null;
 
       const player = {
         x: 190,
         y: 520,
         w: selectedVehicleType.w,
         h: selectedVehicleType.h,
-        tilt: 0
+        tilt: 0,
+        steerAngle: 0,
+        wheelSpin: 0,
+        pitch: 0,
+        roll: 0,
+        engineVib: 0
       };
 
       const input = {
@@ -901,10 +941,16 @@
         coins = [];
         particles = [];
         floatingPopups = [];
+        exitAnim = null;
         throttleSpeedOffset = 0;
         currentGear = 1;
         shiftPauseTimer = 0;
         player.tilt = 0;
+        player.steerAngle = 0;
+        player.pitch = 0;
+        player.roll = 0;
+
+        if (exitRunBtn) exitRunBtn.classList.add("hidden");
 
         const { roadLeft, roadRight } = getRoadBounds();
         player.x = (roadLeft + roadRight) * 0.5 - player.w * 0.5;
@@ -915,10 +961,48 @@
         updateHud();
       }
 
+      function beginRunExitAnimation() {
+        if (gameState !== "playing") return;
+        gameState = "exiting";
+        if (exitRunBtn) exitRunBtn.classList.add("hidden");
+        input.left = false;
+        input.right = false;
+        input.up = false;
+        input.down = false;
+        input.nitro = false;
+
+        const finalScoreVal = Math.floor(score);
+        if (finalScoreVal > bestScore) {
+          bestScore = finalScoreVal;
+          saveStoredInt("neon_racer_best", bestScore);
+        }
+
+        const startSpeed = Math.max(210, baseSpeed + throttleSpeedOffset);
+        exitAnim = {
+          elapsed: 0,
+          duration: 3.1,
+          startX: player.x,
+          startY: player.y,
+          startSpeed,
+          rampAnchorY: player.y - player.h * 0.25
+        };
+
+        floatingPopups.push({
+          x: player.x + player.w * 0.5,
+          y: player.y - 12,
+          text: "EXITING HIGHWAY...",
+          color: "#38bdf8",
+          life: 2.2
+        });
+        updateHud();
+      }
+
       async function startRace() {
         await ensureAudio();
         hideAllOverlays();
         gameState = "playing";
+        exitAnim = null;
+        if (exitRunBtn) exitRunBtn.classList.remove("hidden");
 
         score = 0;
         runCoins = 0;
@@ -966,6 +1050,7 @@
       function triggerGameOver(reason) {
         if (gameState !== "playing") return;
         gameState = "gameover";
+        if (exitRunBtn) exitRunBtn.classList.add("hidden");
         playCrashSound();
         spawnExplosion(player.x + player.w * 0.5, player.y + player.h * 0.5);
 
@@ -1009,7 +1094,6 @@
       function spawnTrafficCar() {
         const { roadLeft, laneWidth } = getRoadBounds();
 
-        // Count currently blocked lanes near the top of the highway so at least 1 lane always stays passable
         const topBlockedLanes = new Set();
         trafficCars.forEach((c) => {
           if (c.y < 140) {
@@ -1021,7 +1105,6 @@
         });
         if (topBlockedLanes.size >= LANE_COUNT - 1) return;
 
-        // Spawn 1 to 2 cars per wave on busy highway stretches while leaving at least 1 open lane
         const maxCanSpawn = Math.max(1, (LANE_COUNT - 1) - topBlockedLanes.size);
         const waveCount = Math.min(maxCanSpawn, Math.random() < 0.42 ? 2 : 1);
 
@@ -1037,7 +1120,6 @@
         for (const lane of lanes) {
           if (spawned >= waveCount) break;
 
-          // Weighted traffic spawn: ~11% Semi-Trucks (short semi vs. long semi with box, tanker, color-matched roll-up box, loaded flatbed cargo, shipping containers, or two-car hauler)
           let vType;
           let trailerVariant = "box";
           let containerStyle = null;
@@ -1045,13 +1127,13 @@
           let carriedCars = null;
           if (Math.random() < 0.24) {
             const isShortSemi = Math.random() < 0.45;
-            const passengerTypes = nonSemiTypes.filter((t) => t.id !== "pickup");
+            const passengerTypes = nonSemiTypes.filter((t) => t.id !== "pickup" && t.id !== "bike");
             if (isShortSemi) {
               const shortRoll = Math.random();
               if (shortRoll < 0.28) {
                 trailerVariant = "car_carrier";
                 const cargoPaint = pickWeightedTrafficPaint();
-                const cargoType = passengerTypes[Math.floor(Math.random() * passengerTypes.length)] || nonSemiTypes[0];
+                const cargoType = passengerTypes[Math.floor(Math.random() * passengerTypes.length)] || nonSemiTypes[1];
                 carriedCar = {
                   body: cargoPaint.body,
                   accent: cargoPaint.accent,
@@ -1064,10 +1146,10 @@
               } else if (shortRoll < 0.84) {
                 trailerVariant = "containers";
                 const containerPalette = [
-                  { fill: "#cbd5e1", rib: "#94a3b8", trim: "#64748b" }, // Stainless steel (light gray)
-                  { fill: "#64748b", rib: "#475569", trim: "#334155" }, // Gray
-                  { fill: "#334155", rib: "#1e293b", trim: "#0f172a" }, // Dark gray
-                  { fill: "#6b2737", rib: "#4c1925", trim: "#361019" }  // Rusted wine red
+                  { fill: "#cbd5e1", rib: "#94a3b8", trim: "#64748b" },
+                  { fill: "#64748b", rib: "#475569", trim: "#334155" },
+                  { fill: "#334155", rib: "#1e293b", trim: "#0f172a" },
+                  { fill: "#6b2737", rib: "#4c1925", trim: "#361019" }
                 ];
                 containerStyle = containerPalette[Math.floor(Math.random() * containerPalette.length)];
               } else {
@@ -1078,8 +1160,8 @@
               const longRoll = Math.random();
               if (longRoll < 0.22) {
                 trailerVariant = "two_car_carrier";
-                const c1 = passengerTypes[Math.floor(Math.random() * passengerTypes.length)] || nonSemiTypes[0];
-                const c2 = passengerTypes[Math.floor(Math.random() * passengerTypes.length)] || nonSemiTypes[0];
+                const c1 = passengerTypes[Math.floor(Math.random() * passengerTypes.length)] || nonSemiTypes[1];
+                const c2 = passengerTypes[Math.floor(Math.random() * passengerTypes.length)] || nonSemiTypes[1];
                 const p1 = pickWeightedTrafficPaint();
                 const p2 = pickWeightedTrafficPaint();
                 carriedCars = [
@@ -1103,8 +1185,7 @@
           }
 
           const paint = pickWeightedTrafficPaint();
-          // ~16% of Sedan, SUV, and Pickup cars tow a hitched utility, camper, or larger boat trailer
-          const hasCarTrailer = vType.id !== "semi" && vType.id !== "sport" && vType.id !== "supercar" && Math.random() < 0.16;
+          const hasCarTrailer = vType.id !== "semi" && vType.id !== "sport" && vType.id !== "supercar" && vType.id !== "bike" && Math.random() < 0.16;
           const trailerPick = Math.random();
           const carTrailerType = hasCarTrailer
             ? (trailerPick < 0.36 ? "boat" : trailerPick < 0.68 ? "camper" : "utility")
@@ -1113,12 +1194,12 @@
             ? (carTrailerType === "boat" ? Math.round(vType.h * 1.15) + 12 : carTrailerType === "camper" ? 64 : 56)
             : 0;
 
-          const isConvertible = !hasCarTrailer && vType.id !== "semi" && vType.id !== "pickup" && Math.random() < 0.48;
+          const isConvertible = !hasCarTrailer && vType.id !== "semi" && vType.id !== "pickup" && vType.id !== "bike" && Math.random() < 0.48;
           const closedFabricTop = isConvertible && Math.random() < 0.42;
           const convertibleInterior = isConvertible && !closedFabricTop
             ? CONVERTIBLE_INTERIORS[Math.floor(Math.random() * CONVERTIBLE_INTERIORS.length)]
             : null;
-          const hasGlassRoof = !isConvertible && vType.id !== "semi" && vType.id !== "pickup" && Math.random() < 0.34;
+          const hasGlassRoof = !isConvertible && vType.id !== "semi" && vType.id !== "pickup" && vType.id !== "bike" && Math.random() < 0.34;
           const w = vType.w;
           const h = vType.h + carTrailerLen;
           const x = roadLeft + laneWidth * (lane + 0.5) - w * 0.5;
@@ -1135,15 +1216,17 @@
                 ? 168 + Math.random() * 28
                 : hasCarTrailer
                   ? 176 + Math.random() * 32
-                  : vType.id === "supercar"
-                    ? 248 + Math.random() * 52
-                    : vType.id === "sport"
-                      ? 222 + Math.random() * 48
-                      : vType.id === "sedan"
-                        ? 198 + Math.random() * 40
-                        : vType.id === "suv"
-                          ? 192 + Math.random() * 36
-                          : 186 + Math.random() * 34;
+                  : vType.id === "bike"
+                    ? 240 + Math.random() * 52
+                    : vType.id === "supercar"
+                      ? 248 + Math.random() * 52
+                      : vType.id === "sport"
+                        ? 222 + Math.random() * 48
+                        : vType.id === "sedan"
+                          ? 198 + Math.random() * 40
+                          : vType.id === "suv"
+                            ? 192 + Math.random() * 36
+                            : 186 + Math.random() * 34;
 
             trafficCars.push({
               x,
@@ -1167,6 +1250,8 @@
               currentSpeed: baseCruiseSpeed,
               speedVarTimer: 1.5 + Math.random() * 2.5,
               isBraking: false,
+              wheelSpin: Math.random() * 12,
+              pitch: 0,
               body: paint.body,
               accent: paint.accent,
               nearMissed: false
@@ -1250,7 +1335,102 @@
 
         if (gameState === "menu") {
           roadScroll = (roadScroll + 160 * dt) % 44;
+          player.wheelSpin = (player.wheelSpin + 160 * 0.14 * dt) % 12;
+          player.engineVib = Math.sin(performance.now() * 0.045) * 0.35;
           if (speedReadout) speedReadout.textContent = "65";
+          return;
+        }
+
+        if (gameState === "exiting" && exitAnim) {
+          exitAnim.elapsed += dt;
+          const rawT = Math.min(1, exitAnim.elapsed / exitAnim.duration);
+          const easeInOut = rawT < 0.5 ? 2 * rawT * rawT : 1 - Math.pow(-2 * rawT + 2, 2) / 2;
+
+          const rampReveal = Math.min(1, rawT / 0.28);
+          const moveT = Math.max(0, (rawT - 0.16) / 0.84);
+          const smoothMove = moveT * moveT * (3 - 2 * moveT);
+
+          const curScrollSpeed = exitAnim.startSpeed * (1 - rawT * 0.72);
+          roadScroll = (roadScroll + curScrollSpeed * dt) % 44;
+          exitAnim.rampAnchorY += curScrollSpeed * 0.22 * dt;
+          player.wheelSpin = (player.wheelSpin + curScrollSpeed * 0.14 * dt) % 12;
+          player.engineVib = Math.sin(performance.now() * 0.04) * 0.3;
+
+          if (speedReadout) {
+            speedReadout.textContent = String(Math.max(18, Math.round(curScrollSpeed * 0.42)));
+          }
+
+          // Align vehicle trajectory directly onto the expanded off-ramp center curve
+          const rampReach = stageWidth - roadRight + 95;
+          const rampEntryX = roadRight + 22;
+          const rampEntryY = exitAnim.rampAnchorY - 18;
+          const rampEndX = roadRight + rampReach - player.w * 0.25;
+          const rampEndY = exitAnim.rampAnchorY - stageHeight * 0.68;
+
+          if (smoothMove < 0.42) {
+            const mergeT = smoothMove / 0.42;
+            const eMerge = mergeT * mergeT * (3 - 2 * mergeT);
+            player.x = exitAnim.startX + (rampEntryX - exitAnim.startX) * eMerge;
+            player.y = exitAnim.startY + (rampEntryY - exitAnim.startY) * eMerge;
+          } else {
+            const rampT = (smoothMove - 0.42) / 0.58;
+            const eRamp = rampT * rampT * (3 - 2 * rampT);
+            player.x = rampEntryX + (rampEndX - rampEntryX) * eRamp;
+            player.y = rampEntryY + (rampEndY - rampEntryY) * eRamp;
+          }
+
+          const turnCurve = Math.sin(smoothMove * Math.PI);
+          player.tilt = 0.34 * turnCurve + 0.2 * smoothMove;
+          player.steerAngle = 0.32 * turnCurve;
+          player.roll = 1.6 * turnCurve;
+          player.pitch = rawT > 0.45 ? -1.4 * Math.sin(((rawT - 0.45) / 0.55) * Math.PI) : 0;
+
+          if (rampReveal > 0.25 && Math.random() < 0.45) {
+            particles.push({
+              x: player.x + player.w * 0.35 + (Math.random() - 0.5) * 6,
+              y: player.y + player.h + 2,
+              vx: -10 + Math.random() * 14,
+              vy: 55 + Math.random() * 35,
+              size: 2.2 + Math.random() * 2,
+              color: "rgba(148, 163, 184, 0.35)",
+              life: 0.42,
+              maxLife: 0.42
+            });
+          }
+
+          for (let i = trafficCars.length - 1; i >= 0; i--) {
+            const car = trafficCars[i];
+            car.wheelSpin = (car.wheelSpin + car.currentSpeed * 0.14 * dt) % 12;
+            car.y += (curScrollSpeed - car.currentSpeed * 0.65) * dt;
+            if (car.y > stageHeight + 160 || car.y < -car.h - 280) {
+              trafficCars.splice(i, 1);
+            }
+          }
+
+          for (let i = coins.length - 1; i >= 0; i--) {
+            coins[i].y += curScrollSpeed * dt;
+            coins[i].spinPhase += 5 * dt;
+            if (coins[i].y > stageHeight + 40) coins.splice(i, 1);
+          }
+
+          for (let i = floatingPopups.length - 1; i >= 0; i--) {
+            floatingPopups[i].y -= 30 * dt;
+            floatingPopups[i].life -= dt;
+            if (floatingPopups[i].life <= 0) floatingPopups.splice(i, 1);
+          }
+
+          for (let i = particles.length - 1; i >= 0; i--) {
+            const p = particles[i];
+            p.x += p.vx * dt;
+            p.y += p.vy * dt;
+            p.life -= dt;
+            if (p.life <= 0) particles.splice(i, 1);
+          }
+
+          if (rawT >= 1) {
+            openMainMenu();
+            showToast("Exited highway safely");
+          }
           return;
         }
 
@@ -1286,7 +1466,6 @@
           }
         }
 
-        // Nitro lockout below 3% until recharged to at least 60%
         if (nitro < 3) {
           nitroLockedUntil60 = true;
         } else if (nitro >= 60) {
@@ -1304,7 +1483,6 @@
         const nitroMultiplier = nitroActive ? 1.42 + transLvl * 0.04 : 1.0;
         const effectiveSpeed = Math.max(195, (baseSpeed + throttleSpeedOffset) * nitroMultiplier);
 
-        // Gear shift feedback
         const targetGear = Math.min(6, Math.max(1, Math.floor((effectiveSpeed - 170) / 70) + 1));
         if (targetGear > currentGear) {
           currentGear = targetGear;
@@ -1320,8 +1498,8 @@
 
         roadScroll = (roadScroll + effectiveSpeed * dt) % 44;
 
-        // Steering
-        const vehicleHandlingBonus = selectedVehicleType.id === "supercar" ? 28 : selectedVehicleType.id === "sport" ? 10 : 0;
+        // Steering & suspension dynamics
+        const vehicleHandlingBonus = selectedVehicleType.id === "bike" ? 38 : selectedVehicleType.id === "supercar" ? 28 : selectedVehicleType.id === "sport" ? 10 : 0;
         const steerSpeed = (290 + tiresLvl * 26 + vehicleHandlingBonus) * (nitroActive ? 1.08 : 1.0);
         let moveDir = 0;
         if (input.left) moveDir -= 1;
@@ -1330,8 +1508,20 @@
         player.x += moveDir * steerSpeed * dt;
         player.x = Math.max(roadLeft + 4, Math.min(roadRight - player.w - 4, player.x));
 
-        const targetTilt = moveDir * 0.09;
+        const targetTilt = moveDir * (selectedVehicleType.id === "bike" ? 0.17 : 0.09);
         player.tilt += (targetTilt - player.tilt) * Math.min(1, 14 * dt);
+
+        const targetSteerAngle = moveDir * 0.28;
+        player.steerAngle += (targetSteerAngle - player.steerAngle) * Math.min(1, 16 * dt);
+
+        const targetRoll = moveDir * 1.8;
+        player.roll += (targetRoll - player.roll) * Math.min(1, 12 * dt);
+
+        const targetPitch = nitroActive ? 2.4 : input.up ? 1.2 : input.down ? -2.0 : 0;
+        player.pitch += (targetPitch - player.pitch) * Math.min(1, 10 * dt);
+
+        player.wheelSpin = (player.wheelSpin + effectiveSpeed * 0.14 * dt) % 12;
+        player.engineVib = Math.sin(performance.now() * (nitroActive ? 0.095 : 0.055)) * (nitroActive ? 0.75 : 0.3);
 
         // Score gain
         const scoreMult = 1 + engineLvl * 0.12 + (nitroActive ? 0.5 : 0);
@@ -1390,6 +1580,10 @@
             car.currentSpeed = Math.min(targetTrafficSpeed, car.currentSpeed + accelGain * dt);
           }
           car.isBraking = prevSpeed - car.currentSpeed > 28 * dt || minGapAhead < 80;
+
+          car.wheelSpin = (car.wheelSpin + car.currentSpeed * 0.14 * dt) % 12;
+          const targetCarPitch = car.isBraking ? -1.4 : (car.currentSpeed - prevSpeed > 18 * dt ? 0.8 : 0);
+          car.pitch += (targetCarPitch - car.pitch) * Math.min(1, 10 * dt);
 
           const relativeScrollSpeed = effectiveSpeed - car.currentSpeed;
           car.y += relativeScrollSpeed * dt;
@@ -1477,7 +1671,7 @@
 
         if (nitroActive && Math.random() < 0.75) {
           const isDual = selectedVehicleType.id === "sport" || selectedVehicleType.id === "supercar";
-          const pipeOffset = isDual ? (Math.random() < 0.5 ? -player.w * 0.24 : player.w * 0.24) : -player.w * 0.22;
+          const pipeOffset = selectedVehicleType.id === "bike" ? player.w * 0.28 : isDual ? (Math.random() < 0.5 ? -player.w * 0.24 : player.w * 0.24) : -player.w * 0.22;
           particles.push({
             x: player.x + player.w * 0.5 + pipeOffset + (Math.random() - 0.5) * 4,
             y: player.y + player.h + 3,
@@ -1523,46 +1717,157 @@
         ctx.closePath();
       }
 
-      function drawPassengerBody(x, y, w, h, bodyColor, accentColor, vehicleType, hasGlassRoof, isConvertible, closedFabricTop, convertibleInterior) {
+      function drawWheel(wx, wy, ww, wh, turnAngle = 0, treadPhase = 0) {
+        ctx.save();
+        ctx.translate(wx + ww * 0.5, wy + wh * 0.5);
+        ctx.rotate(turnAngle);
+        ctx.fillStyle = "#090d16";
+        drawRoundedRect(-ww * 0.5, -wh * 0.5, ww, wh, 2);
+        ctx.fill();
+
+        // Spinning tire tread grooves
+        ctx.fillStyle = "rgba(148, 163, 184, 0.36)";
+        const step = 4;
+        const offset = treadPhase % step;
+        for (let ty = -wh * 0.5 + offset; ty < wh * 0.5 - 1; ty += step) {
+          ctx.fillRect(-ww * 0.36, ty, ww * 0.72, 1.2);
+        }
+        ctx.restore();
+      }
+
+      function drawPassengerBody(x, y, w, h, bodyColor, accentColor, vehicleType, hasGlassRoof, isConvertible, closedFabricTop, convertibleInterior, steerAngle = 0, treadPhase = 0, rollOffset = 0, pitchOffset = 0, idleJitter = 0, isPlayer = false) {
+        if (vehicleType === "bike") {
+          const cx = x + w * 0.5 + rollOffset;
+          const by = y + pitchOffset + idleJitter;
+
+          // Ground shadow
+          ctx.fillStyle = "rgba(2, 6, 23, 0.5)";
+          drawRoundedRect(cx - w * 0.34 + 2, by + 4, w * 0.68, h - 4, 8);
+          ctx.fill();
+
+          // Headlight cone
+          const beamGrad = ctx.createLinearGradient(0, by, 0, by - 44);
+          beamGrad.addColorStop(0, isPlayer ? "rgba(224, 242, 254, 0.26)" : "rgba(254, 249, 195, 0.16)");
+          beamGrad.addColorStop(1, "rgba(224, 242, 254, 0)");
+          ctx.fillStyle = beamGrad;
+          ctx.beginPath();
+          ctx.moveTo(cx - 3, by + 2);
+          ctx.lineTo(cx - 14, by - 44);
+          ctx.lineTo(cx + 14, by - 44);
+          ctx.lineTo(cx + 3, by + 2);
+          ctx.closePath();
+          ctx.fill();
+
+          // Front & rear center wheels with animated tread
+          drawWheel(cx - 2.6, by + 1, 5.2, 14, steerAngle * 1.15, treadPhase);
+          drawWheel(cx - 3.2, by + h - 16, 6.4, 15, 0, treadPhase);
+
+          // Front forks & handlebars
+          ctx.save();
+          ctx.translate(cx, by + 15);
+          ctx.rotate(steerAngle * 0.45);
+          ctx.strokeStyle = "#cbd5e1";
+          ctx.lineWidth = 2.4;
+          ctx.beginPath();
+          ctx.moveTo(-w * 0.48, 0);
+          ctx.lineTo(w * 0.48, 0);
+          ctx.stroke();
+          ctx.fillStyle = "#090d16";
+          ctx.fillRect(-w * 0.52, -1.5, 4, 3);
+          ctx.fillRect(w * 0.52 - 4, -1.5, 4, 3);
+          ctx.restore();
+
+          // Fairing, fuel tank & tail cowl
+          ctx.fillStyle = bodyColor;
+          ctx.beginPath();
+          ctx.moveTo(cx, by + 7);
+          ctx.quadraticCurveTo(cx + w * 0.42, by + 16, cx + w * 0.34, by + h * 0.54);
+          ctx.lineTo(cx + w * 0.22, by + h - 8);
+          ctx.lineTo(cx - w * 0.22, by + h - 8);
+          ctx.lineTo(cx - w * 0.34, by + h * 0.54);
+          ctx.quadraticCurveTo(cx - w * 0.42, by + 16, cx, by + 7);
+          ctx.closePath();
+          ctx.fill();
+
+          // Tinted windscreen
+          ctx.fillStyle = "#0d1322";
+          drawRoundedRect(cx - 4.5, by + 11, 9, 7, 3);
+          ctx.fill();
+
+          // Rider torso & shoulders
+          ctx.fillStyle = "#1e293b";
+          drawRoundedRect(cx - w * 0.36, by + h * 0.36, w * 0.72, h * 0.28, 5);
+          ctx.fill();
+
+          // Rider helmet & visor
+          ctx.fillStyle = accentColor;
+          ctx.beginPath();
+          ctx.arc(cx, by + h * 0.46, 5.2, 0, Math.PI * 2);
+          ctx.fill();
+          ctx.fillStyle = "#090d16";
+          ctx.beginPath();
+          ctx.arc(cx, by + h * 0.43, 3.6, Math.PI * 1.1, Math.PI * 1.9);
+          ctx.fill();
+          return;
+        }
+
         // Soft ground shadow
         ctx.fillStyle = "rgba(2, 6, 23, 0.55)";
         drawRoundedRect(x + 2, y + 3.5, w, h, vehicleType === "supercar" ? 11 : vehicleType === "sport" ? 9 : 7);
         ctx.fill();
 
-        // Crisp wheels
+        // Crisp wheels with turning front tires & spinning tread
         const wheelW = 4.5;
         const wheelH = Math.max(11, h * 0.16);
         const frontWheelY = y + h * 0.15;
         const rearWheelY = y + h * 0.7;
-        [
-          [x - 2, frontWheelY],
-          [x + w - 2.5, frontWheelY],
-          [x - 2, rearWheelY],
-          [x + w - 2.5, rearWheelY]
-        ].forEach(([wx, wy]) => {
-          ctx.fillStyle = "#090d16";
-          drawRoundedRect(wx, wy, wheelW, wheelH, 2);
-          ctx.fill();
-        });
+        drawWheel(x - 2, frontWheelY, wheelW, wheelH, steerAngle, treadPhase);
+        drawWheel(x + w - 2.5, frontWheelY, wheelW, wheelH, steerAngle, treadPhase);
+        drawWheel(x - 2, rearWheelY, wheelW, wheelH, 0, treadPhase);
+        drawWheel(x + w - 2.5, rearWheelY, wheelW, wheelH, 0, treadPhase);
+
+        const bx = x + rollOffset;
+        const by = y + pitchOffset + idleJitter;
+
+        // Subtle front headlight beams
+        const beamLength = isPlayer ? 46 : 30;
+        const beamGrad = ctx.createLinearGradient(0, by, 0, by - beamLength);
+        beamGrad.addColorStop(0, isPlayer ? "rgba(224, 242, 254, 0.22)" : "rgba(254, 249, 195, 0.13)");
+        beamGrad.addColorStop(1, "rgba(224, 242, 254, 0)");
+        ctx.fillStyle = beamGrad;
+        ctx.beginPath();
+        ctx.moveTo(bx + 5, by + 2);
+        ctx.lineTo(bx - 4, by - beamLength);
+        ctx.lineTo(bx + w * 0.44, by - beamLength);
+        ctx.lineTo(bx + 12, by + 2);
+        ctx.closePath();
+        ctx.fill();
+
+        ctx.beginPath();
+        ctx.moveTo(bx + w - 12, by + 2);
+        ctx.lineTo(bx + w * 0.56, by - beamLength);
+        ctx.lineTo(bx + w + 4, by - beamLength);
+        ctx.lineTo(bx + w - 5, by + 2);
+        ctx.closePath();
+        ctx.fill();
 
         // Distinct outer body silhouette per vehicle class
         if (vehicleType === "supercar") {
-          // Wide-body mid-engine wedge silhouette + front carbon splitter
           ctx.fillStyle = "#0f172a";
-          drawRoundedRect(x + 2, y - 1.5, w - 4, 5, 2.5);
+          drawRoundedRect(bx + 2, by - 1.5, w - 4, 5, 2.5);
           ctx.fill();
 
           ctx.fillStyle = bodyColor;
           ctx.beginPath();
-          ctx.moveTo(x + 7, y);
-          ctx.lineTo(x + w - 7, y);
-          ctx.quadraticCurveTo(x + w, y + 4, x + w, y + 14);
-          ctx.lineTo(x + w + 1, y + h - 10);
-          ctx.quadraticCurveTo(x + w + 1, y + h, x + w - 6, y + h);
-          ctx.lineTo(x + 6, y + h);
-          ctx.quadraticCurveTo(x - 1, y + h, x - 1, y + h - 10);
-          ctx.lineTo(x, y + 14);
-          ctx.quadraticCurveTo(x, y + 4, x + 7, y);
+          ctx.moveTo(bx + 7, by);
+          ctx.lineTo(bx + w - 7, by);
+          ctx.quadraticCurveTo(bx + w, by + 4, bx + w, by + 14);
+          ctx.lineTo(bx + w + 1, by + h - 10);
+          ctx.quadraticCurveTo(bx + w + 1, by + h, bx + w - 6, by + h);
+          ctx.lineTo(bx + 6, by + h);
+          ctx.quadraticCurveTo(bx - 1, by + h, bx - 1, by + h - 10);
+          ctx.lineTo(bx, by + 14);
+          ctx.quadraticCurveTo(bx, by + 4, bx + 7, by);
           ctx.closePath();
           ctx.fill();
 
@@ -1570,29 +1875,27 @@
           ctx.lineWidth = 1;
           ctx.stroke();
 
-          // Twin front hood air extractors & side aero scoops
           ctx.fillStyle = "#090d16";
-          drawRoundedRect(x + 8, y + 6, 7, 9, 2);
+          drawRoundedRect(bx + 8, by + 6, 7, 9, 2);
           ctx.fill();
-          drawRoundedRect(x + w - 15, y + 6, 7, 9, 2);
+          drawRoundedRect(bx + w - 15, by + 6, 7, 9, 2);
           ctx.fill();
 
           ctx.fillStyle = "#090d16";
-          ctx.fillRect(x + 0.5, y + h * 0.44, 3, h * 0.22);
-          ctx.fillRect(x + w - 3.5, y + h * 0.44, 3, h * 0.22);
+          ctx.fillRect(bx + 0.5, by + h * 0.44, 3, h * 0.22);
+          ctx.fillRect(bx + w - 3.5, by + h * 0.44, 3, h * 0.22);
         } else if (vehicleType === "sport") {
-          // Tapered coupe nose + muscular rear fenders
           ctx.fillStyle = bodyColor;
           ctx.beginPath();
-          ctx.moveTo(x + 9, y);
-          ctx.lineTo(x + w - 9, y);
-          ctx.quadraticCurveTo(x + w, y + 5, x + w, y + 16);
-          ctx.lineTo(x + w, y + h - 7);
-          ctx.quadraticCurveTo(x + w, y + h, x + w - 7, y + h);
-          ctx.lineTo(x + 7, y + h);
-          ctx.quadraticCurveTo(x, y + h, x, y + h - 7);
-          ctx.lineTo(x, y + 16);
-          ctx.quadraticCurveTo(x, y + 5, x + 9, y);
+          ctx.moveTo(bx + 9, by);
+          ctx.lineTo(bx + w - 9, by);
+          ctx.quadraticCurveTo(bx + w, by + 5, bx + w, by + 16);
+          ctx.lineTo(bx + w, by + h - 7);
+          ctx.quadraticCurveTo(bx + w, by + h, bx + w - 7, by + h);
+          ctx.lineTo(bx + 7, by + h);
+          ctx.quadraticCurveTo(bx, by + h, bx, by + h - 7);
+          ctx.lineTo(bx, by + 16);
+          ctx.quadraticCurveTo(bx, by + 5, bx + 9, by);
           ctx.closePath();
           ctx.fill();
 
@@ -1600,165 +1903,153 @@
           ctx.lineWidth = 1;
           ctx.stroke();
 
-          // Side fender highlights & twin racing stripes across the long hood
           ctx.fillStyle = "rgba(255, 255, 255, 0.14)";
-          ctx.fillRect(x + 2, y + h * 0.28, 2.5, h * 0.48);
-          ctx.fillRect(x + w - 4.5, y + h * 0.28, 2.5, h * 0.48);
+          ctx.fillRect(bx + 2, by + h * 0.28, 2.5, h * 0.48);
+          ctx.fillRect(bx + w - 4.5, by + h * 0.28, 2.5, h * 0.48);
 
           ctx.fillStyle = "rgba(255, 255, 255, 0.24)";
-          ctx.fillRect(x + w * 0.36, y + 3, 2.2, h * 0.24);
-          ctx.fillRect(x + w * 0.64 - 2.2, y + 3, 2.2, h * 0.24);
+          ctx.fillRect(bx + w * 0.36, by + 3, 2.2, h * 0.24);
+          ctx.fillRect(bx + w * 0.64 - 2.2, by + 3, 2.2, h * 0.24);
         } else {
-          // Classic boxy/rounded body for Sedan, SUV, and Pickup
           ctx.fillStyle = bodyColor;
-          drawRoundedRect(x, y, w, h, 7);
+          drawRoundedRect(bx, by, w, h, 7);
           ctx.fill();
 
           ctx.strokeStyle = "rgba(255, 255, 255, 0.16)";
           ctx.lineWidth = 1;
-          drawRoundedRect(x + 0.5, y + 0.5, w - 1, h - 1, 7);
+          drawRoundedRect(bx + 0.5, by + 0.5, w - 1, h - 1, 7);
           ctx.stroke();
 
           if (vehicleType === "sedan") {
-            // Subtle hood crease & trunk seam for a clean 4-door saloon look
             ctx.strokeStyle = "rgba(15, 23, 42, 0.32)";
             ctx.lineWidth = 1;
             ctx.beginPath();
-            ctx.moveTo(x + 6, y + h * 0.18);
-            ctx.lineTo(x + w - 6, y + h * 0.18);
-            ctx.moveTo(x + 6, y + h * 0.84);
-            ctx.lineTo(x + w - 6, y + h * 0.84);
+            ctx.moveTo(bx + 6, by + h * 0.18);
+            ctx.lineTo(bx + w - 6, by + h * 0.18);
+            ctx.moveTo(bx + 6, by + h * 0.84);
+            ctx.lineTo(bx + w - 6, by + h * 0.84);
             ctx.stroke();
           }
         }
 
-        // Front windshield (each class has distinct cabin proportions)
+        // Front windshield
         const wsY = vehicleType === "sport"
-          ? y + h * 0.31
+          ? by + h * 0.31
           : vehicleType === "supercar"
-            ? y + h * 0.23
-            : y + h * 0.20;
+            ? by + h * 0.23
+            : by + h * 0.20;
         const wsH = vehicleType === "supercar" ? h * 0.16 : h * 0.14;
         ctx.fillStyle = "#0d1322";
-        drawRoundedRect(x + 5.5, wsY, w - 11, wsH, vehicleType === "supercar" ? 5 : 3);
+        drawRoundedRect(bx + 5.5, wsY, w - 11, wsH, vehicleType === "supercar" ? 5 : 3);
         ctx.fill();
 
         if (vehicleType === "pickup") {
-          // Cabin & truck cargo bed
           ctx.fillStyle = bodyColor;
-          drawRoundedRect(x + 5.5, y + h * 0.37, w - 11, h * 0.17, 3);
+          drawRoundedRect(bx + 5.5, by + h * 0.37, w - 11, h * 0.17, 3);
           ctx.fill();
 
           ctx.fillStyle = "#172033";
-          drawRoundedRect(x + 5, y + h * 0.56, w - 10, h * 0.36, 3);
+          drawRoundedRect(bx + 5, by + h * 0.56, w - 10, h * 0.36, 3);
           ctx.fill();
         } else if (isConvertible) {
           if (closedFabricTop) {
             ctx.fillStyle = "#1e293b";
-            drawRoundedRect(x + 5, y + h * 0.37, w - 10, h * 0.46, 4);
+            drawRoundedRect(bx + 5, by + h * 0.37, w - 10, h * 0.46, 4);
             ctx.fill();
           } else {
             const trim = convertibleInterior || CONVERTIBLE_INTERIORS[0];
             ctx.fillStyle = trim.cockpit;
-            drawRoundedRect(x + 5.5, y + h * 0.37, w - 11, h * 0.4, 3.5);
+            drawRoundedRect(bx + 5.5, by + h * 0.37, w - 11, h * 0.4, 3.5);
             ctx.fill();
 
-            // Seats & wooden dash/console accents
             ctx.fillStyle = trim.seat;
-            drawRoundedRect(x + 7.5, y + h * 0.45, w * 0.3, h * 0.11, 2);
+            drawRoundedRect(bx + 7.5, by + h * 0.45, w * 0.3, h * 0.11, 2);
             ctx.fill();
-            drawRoundedRect(x + w - 7.5 - w * 0.3, y + h * 0.45, w * 0.3, h * 0.11, 2);
+            drawRoundedRect(bx + w - 7.5 - w * 0.3, by + h * 0.45, w * 0.3, h * 0.11, 2);
             ctx.fill();
-            drawRoundedRect(x + 7.5, y + h * 0.6, w * 0.3, h * 0.1, 2);
+            drawRoundedRect(bx + 7.5, by + h * 0.6, w * 0.3, h * 0.1, 2);
             ctx.fill();
-            drawRoundedRect(x + w - 7.5 - w * 0.3, y + h * 0.6, w * 0.3, h * 0.1, 2);
+            drawRoundedRect(bx + w - 7.5 - w * 0.3, by + h * 0.6, w * 0.3, h * 0.1, 2);
             ctx.fill();
 
             if (trim.wood) {
               ctx.strokeStyle = trim.wood;
               ctx.lineWidth = 1.4;
-              ctx.strokeRect(x + 6.5, y + h * 0.38, w - 13, h * 0.38);
+              ctx.strokeRect(bx + 6.5, by + h * 0.38, w - 13, h * 0.38);
             }
           }
         } else if (vehicleType === "supercar") {
-          // Teardrop canopy roof + rear louvered mid-engine glass bay
-          const roofY = y + h * 0.40;
+          const roofY = by + h * 0.40;
           const roofH = h * 0.21;
           ctx.fillStyle = "#0d1322";
-          drawRoundedRect(x + 7, roofY, w - 14, roofH, 4);
+          drawRoundedRect(bx + 7, roofY, w - 14, roofH, 4);
           ctx.fill();
 
-          // Rear mid-engine glass & carbon louvers
           const bayY = roofY + roofH + 2.5;
           const bayH = h * 0.21;
           ctx.fillStyle = "#111827";
-          drawRoundedRect(x + 8, bayY, w - 16, bayH, 3);
+          drawRoundedRect(bx + 8, bayY, w - 16, bayH, 3);
           ctx.fill();
 
           ctx.strokeStyle = "#475569";
           ctx.lineWidth = 1.2;
           for (let ly = bayY + 3.5; ly < bayY + bayH - 2; ly += 3.5) {
             ctx.beginPath();
-            ctx.moveTo(x + 10, ly);
-            ctx.lineTo(x + w - 10, ly);
+            ctx.moveTo(bx + 10, ly);
+            ctx.lineTo(bx + w - 10, ly);
             ctx.stroke();
           }
 
-          // Integrated carbon rear ducktail & diffuser
           ctx.fillStyle = "#0f172a";
-          drawRoundedRect(x + 3, y + h - 6, w - 6, 4.5, 1.5);
+          drawRoundedRect(bx + 3, by + h - 6, w - 6, 4.5, 1.5);
           ctx.fill();
         } else {
-          // Distinct roof proportions: compact fastback for Sport, full 4-door roof for Sedan, long roof for SUV
           const roofH = vehicleType === "suv" ? h * 0.42 : vehicleType === "sport" ? h * 0.27 : h * 0.36;
-          const roofY = vehicleType === "sport" ? y + h * 0.46 : y + h * 0.36;
+          const roofY = vehicleType === "sport" ? by + h * 0.46 : by + h * 0.36;
           const roofInset = vehicleType === "sport" ? 7.5 : 6;
           ctx.fillStyle = hasGlassRoof ? "#0d1322" : bodyColor;
-          drawRoundedRect(x + roofInset, roofY, w - roofInset * 2, roofH, 3.5);
+          drawRoundedRect(bx + roofInset, roofY, w - roofInset * 2, roofH, 3.5);
           ctx.fill();
 
           if (!hasGlassRoof) {
             ctx.strokeStyle = "rgba(255, 255, 255, 0.14)";
             ctx.lineWidth = 1;
-            drawRoundedRect(x + roofInset, roofY, w - roofInset * 2, roofH, 3.5);
+            drawRoundedRect(bx + roofInset, roofY, w - roofInset * 2, roofH, 3.5);
             ctx.stroke();
           }
 
-          // B-pillar side window accents on Sedan so it clearly reads as a 4-door car
           if (vehicleType === "sedan") {
             ctx.fillStyle = "#0d1322";
-            ctx.fillRect(x + 3, roofY + 3, 2, roofH * 0.4);
-            ctx.fillRect(x + 3, roofY + roofH * 0.54, 2, roofH * 0.38);
-            ctx.fillRect(x + w - 5, roofY + 3, 2, roofH * 0.4);
-            ctx.fillRect(x + w - 5, roofY + roofH * 0.54, 2, roofH * 0.38);
+            ctx.fillRect(bx + 3, roofY + 3, 2, roofH * 0.4);
+            ctx.fillRect(bx + 3, roofY + roofH * 0.54, 2, roofH * 0.38);
+            ctx.fillRect(bx + w - 5, roofY + 3, 2, roofH * 0.4);
+            ctx.fillRect(bx + w - 5, roofY + roofH * 0.54, 2, roofH * 0.38);
           }
 
-          // Rear glass
           ctx.fillStyle = "#0d1322";
-          drawRoundedRect(x + roofInset, roofY + roofH + 2, w - roofInset * 2, h * 0.08, 2.5);
+          drawRoundedRect(bx + roofInset, roofY + roofH + 2, w - roofInset * 2, h * 0.08, 2.5);
           ctx.fill();
 
           if (vehicleType === "sport") {
-            // Wing struts & elevated rear GT wing with endplates
-            const wingY = y + h - 9.5;
+            const wingY = by + h - 9.5;
             ctx.fillStyle = "#090d16";
-            ctx.fillRect(x + w * 0.26, wingY + 2, 2.5, 5);
-            ctx.fillRect(x + w * 0.74 - 2.5, wingY + 2, 2.5, 5);
+            ctx.fillRect(bx + w * 0.26, wingY + 2, 2.5, 5);
+            ctx.fillRect(bx + w * 0.74 - 2.5, wingY + 2, 2.5, 5);
 
             ctx.fillStyle = "#0f172a";
-            drawRoundedRect(x + 1.5, wingY, w - 3, 5.5, 1.5);
+            drawRoundedRect(bx + 1.5, wingY, w - 3, 5.5, 1.5);
             ctx.fill();
 
             ctx.fillStyle = "#1e293b";
-            ctx.fillRect(x + 1.5, wingY - 1, 2.5, 7.5);
-            ctx.fillRect(x + w - 4, wingY - 1, 2.5, 7.5);
+            ctx.fillRect(bx + 1.5, wingY - 1, 2.5, 7.5);
+            ctx.fillRect(bx + w - 4, wingY - 1, 2.5, 7.5);
             ctx.fillStyle = "rgba(255, 255, 255, 0.28)";
-            ctx.fillRect(x + 3.5, wingY + 0.5, w - 7, 1.3);
+            ctx.fillRect(bx + 3.5, wingY + 0.5, w - 7, 1.3);
           }
         }
       }
 
-      function drawCar(x, y, w, h, bodyColor, accentColor, tilt = 0, isPlayer = false, vehicleType = "sport", trailerVariant = "box", containerStyle = null, carriedCar = null, carriedCars = null, hasGlassRoof = false, isConvertible = false, closedFabricTop = false, convertibleInterior = null, hasCarTrailer = false, carTrailerType = null, carTrailerLen = 0, isBraking = false) {
+      function drawCar(x, y, w, h, bodyColor, accentColor, tilt = 0, isPlayer = false, vehicleType = "sport", trailerVariant = "box", containerStyle = null, carriedCar = null, carriedCars = null, hasGlassRoof = false, isConvertible = false, closedFabricTop = false, convertibleInterior = null, hasCarTrailer = false, carTrailerType = null, carTrailerLen = 0, isBraking = false, steerAngle = 0, treadPhase = 0, rollOffset = 0, pitchOffset = 0, idleJitter = 0) {
         ctx.save();
         ctx.translate(x + w * 0.5, y + h * 0.5);
         ctx.rotate(tilt);
@@ -1770,6 +2061,19 @@
           ctx.fillStyle = "rgba(2, 6, 23, 0.48)";
           drawRoundedRect(-w * 0.5 + 2.5, -h * 0.5 + 4.5, w, h, 6);
           ctx.fill();
+
+          // Semi-Truck animated wheels (cab + trailer axles)
+          const semiWheelYs = [
+            -h * 0.5 + 8,
+            -h * 0.5 + cabH - 13,
+            h * 0.5 - 30,
+            h * 0.5 - 15
+          ];
+          semiWheelYs.forEach((wy, idx) => {
+            const turn = idx === 0 ? steerAngle * 0.65 : 0;
+            drawWheel(-w * 0.5 - 2, wy, 4.2, 11, turn, treadPhase);
+            drawWheel(w * 0.5 - 2.2, wy, 4.2, 11, turn, treadPhase);
+          });
 
           // Tractor Cab
           ctx.fillStyle = bodyColor;
@@ -1851,7 +2155,7 @@
               const cw = cc.w * 0.82;
               const ch = cc.h * 0.82;
               const cy = trY + slotH * (idx + 0.5) - ch * 0.5;
-              drawPassengerBody(-cw * 0.5, cy, cw, ch, cc.body, cc.accent, cc.vehicleType || "sedan", false, false, false, null);
+              drawPassengerBody(-cw * 0.5, cy, cw, ch, cc.body, cc.accent, cc.vehicleType || "sedan", false, false, false, null, 0, 0, 0, 0, 0, false);
             });
           } else {
             ctx.fillStyle = "#e2e8f0";
@@ -1865,7 +2169,7 @@
         } else if (hasCarTrailer && carTrailerLen > 0) {
           const towCarH = h - carTrailerLen;
           const towY = -h * 0.5;
-          drawPassengerBody(-w * 0.5, towY, w, towCarH, bodyColor, accentColor, vehicleType, false, false, false, null);
+          drawPassengerBody(-w * 0.5, towY, w, towCarH, bodyColor, accentColor, vehicleType, false, false, false, null, steerAngle, treadPhase, rollOffset, pitchOffset, idleJitter, isPlayer);
 
           const trTop = towY + towCarH + 8;
           const trBodyH = carTrailerLen - 8;
@@ -1877,7 +2181,6 @@
           ctx.stroke();
 
           if (carTrailerType === "boat") {
-            // Galvanized A-frame boat trailer with tandem wheels & bow winch stand
             ctx.strokeStyle = "#94a3b8";
             ctx.lineWidth = 2;
             ctx.beginPath();
@@ -1889,18 +2192,15 @@
             ctx.closePath();
             ctx.stroke();
 
-            // Trailer tandem wheels
-            ctx.fillStyle = "#090d16";
-            ctx.fillRect(-w * 0.44, trTop + trBodyH * 0.46, 3.5, 9);
-            ctx.fillRect(w * 0.44 - 3.5, trTop + trBodyH * 0.46, 3.5, 9);
-            ctx.fillRect(-w * 0.44, trTop + trBodyH * 0.66, 3.5, 9);
-            ctx.fillRect(w * 0.44 - 3.5, trTop + trBodyH * 0.66, 3.5, 9);
+            // Trailer tandem wheels with animated tread
+            drawWheel(-w * 0.44, trTop + trBodyH * 0.46, 3.8, 9, 0, treadPhase);
+            drawWheel(w * 0.44 - 3.8, trTop + trBodyH * 0.46, 3.8, 9, 0, treadPhase);
+            drawWheel(-w * 0.44, trTop + trBodyH * 0.66, 3.8, 9, 0, treadPhase);
+            drawWheel(w * 0.44 - 3.8, trTop + trBodyH * 0.66, 3.8, 9, 0, treadPhase);
 
-            // Bow winch post
             ctx.fillStyle = "#475569";
             ctx.fillRect(-2, trTop + 2, 4, 6);
 
-            // Boat hull shadow & main fiberglass body
             const hullTop = trTop + 5;
             const hullBottom = trTop + trBodyH - 9;
             const hullH = hullBottom - hullTop;
@@ -1927,7 +2227,6 @@
             ctx.lineWidth = 1;
             ctx.stroke();
 
-            // Hull racing accent stripe
             ctx.strokeStyle = accentColor;
             ctx.lineWidth = 2;
             ctx.beginPath();
@@ -1937,7 +2236,6 @@
             ctx.lineTo(w * 0.31, hullBottom - 8);
             ctx.stroke();
 
-            // Foredeck & bow cushion
             ctx.fillStyle = "#e2e8f0";
             ctx.beginPath();
             ctx.moveTo(0, hullTop + 4);
@@ -1947,7 +2245,6 @@
             ctx.closePath();
             ctx.fill();
 
-            // Wrap-around tinted marine windshield
             ctx.strokeStyle = "#0f172a";
             ctx.lineWidth = 3;
             ctx.beginPath();
@@ -1955,7 +2252,6 @@
             ctx.quadraticCurveTo(0, hullTop + hullH * 0.31, w * 0.25, hullTop + hullH * 0.41);
             ctx.stroke();
 
-            // Cockpit floor & twin captain seats + rear bench
             ctx.fillStyle = "#cbd5e1";
             drawRoundedRect(-w * 0.23, hullTop + hullH * 0.42, w * 0.46, hullH * 0.44, 3);
             ctx.fill();
@@ -1968,7 +2264,6 @@
             drawRoundedRect(-w * 0.2, hullTop + hullH * 0.72, w * 0.4, hullH * 0.11, 2);
             ctx.fill();
 
-            // Stern tie-down strap & outboard motor
             ctx.strokeStyle = "#f59e0b";
             ctx.lineWidth = 1.4;
             ctx.beginPath();
@@ -1982,6 +2277,8 @@
             ctx.fillStyle = "#64748b";
             ctx.fillRect(-2.5, hullBottom, 5, 2.5);
           } else if (carTrailerType === "camper") {
+            drawWheel(-w * 0.48, trTop + trBodyH * 0.52, 3.8, 10, 0, treadPhase);
+            drawWheel(w * 0.48 - 3.8, trTop + trBodyH * 0.52, 3.8, 10, 0, treadPhase);
             ctx.fillStyle = "#f8fafc";
             drawRoundedRect(-w * 0.44, trTop, w * 0.88, trBodyH, 7);
             ctx.fill();
@@ -1992,19 +2289,24 @@
             ctx.lineTo(w * 0.42, trTop + trBodyH * 0.52);
             ctx.stroke();
           } else {
+            drawWheel(-w * 0.46, trTop + trBodyH * 0.52, 3.8, 10, 0, treadPhase);
+            drawWheel(w * 0.46 - 3.8, trTop + trBodyH * 0.52, 3.8, 10, 0, treadPhase);
             ctx.fillStyle = "#475569";
             drawRoundedRect(-w * 0.42, trTop, w * 0.84, trBodyH, 3);
             ctx.fill();
           }
         } else {
-          drawPassengerBody(-w * 0.5, -h * 0.5, w, h, bodyColor, accentColor, vehicleType, hasGlassRoof, isConvertible, closedFabricTop, convertibleInterior);
+          drawPassengerBody(-w * 0.5, -h * 0.5, w, h, bodyColor, accentColor, vehicleType, hasGlassRoof, isConvertible, closedFabricTop, convertibleInterior, steerAngle, treadPhase, rollOffset, pitchOffset, idleJitter, isPlayer);
         }
 
         // Cool Exhaust Pipes (not shown on trailers or semis)
         if (vehicleType !== "semi" && !hasCarTrailer) {
           const rearY = h * 0.5;
-          if (vehicleType === "supercar") {
-            // Quad center/split titanium exhaust tips
+          if (vehicleType === "bike") {
+            ctx.fillStyle = "#cbd5e1";
+            drawRoundedRect(w * 0.22, rearY - 12, 3.2, 10, 1.4);
+            ctx.fill();
+          } else if (vehicleType === "supercar") {
             const offsets = [-10, -5.5, 2.5, 7];
             offsets.forEach((ox) => {
               ctx.fillStyle = "#cbd5e1";
@@ -2014,7 +2316,6 @@
               ctx.fillRect(ox + 0.7, rearY + 1.2, 1.6, 2);
             });
           } else if (vehicleType === "sport") {
-            // Twin wide sport exhaust tips with burnt-blue inner ring
             [-w * 0.27, w * 0.27 - 5].forEach((ox) => {
               ctx.fillStyle = "#e2e8f0";
               drawRoundedRect(ox, rearY - 1, 5, 4.5, 1.5);
@@ -2023,7 +2324,6 @@
               ctx.fillRect(ox + 1, rearY + 0.8, 3, 2.2);
             });
           } else if (vehicleType === "suv" || vehicleType === "pickup") {
-            // Dual angled chrome tailpipes
             [-w * 0.28, w * 0.28 - 4].forEach((ox) => {
               ctx.fillStyle = "#94a3b8";
               drawRoundedRect(ox, rearY - 1, 4, 4, 1.2);
@@ -2032,7 +2332,6 @@
               ctx.fillRect(ox + 1, rearY + 0.8, 2, 1.8);
             });
           } else {
-            // Clean single chrome tailpipe for Sedan
             ctx.fillStyle = "#94a3b8";
             drawRoundedRect(-w * 0.26, rearY - 1, 4, 3.8, 1.2);
             ctx.fill();
@@ -2040,9 +2339,10 @@
             ctx.fillRect(-w * 0.26 + 1, rearY + 0.7, 2, 1.6);
           }
 
-          // Active Nitro flame tongues shooting out of player exhausts
           if (isPlayer && input.nitro && !nitroLockedUntil60 && nitro > 0) {
-            const flameOffsets = vehicleType === "supercar"
+            const flameOffsets = vehicleType === "bike"
+              ? [w * 0.22 + 1.6]
+              : vehicleType === "supercar"
               ? [-8.5, -4, 4, 8.5]
               : vehicleType === "sedan"
                 ? [-w * 0.26 + 2]
@@ -2068,15 +2368,51 @@
           }
         }
 
-        // Taillights
-        if (isPlayer) {
+        // Taillights & dynamic braking glow
+        if (vehicleType === "bike") {
+          const brakingNow = isPlayer ? input.down : isBraking;
+          ctx.fillStyle = brakingNow ? "#ff2e63" : "#dc2626";
+          ctx.fillRect(-3.5, h * 0.5 - 9, 7, 2.5);
+          if (brakingNow) {
+            ctx.fillStyle = "rgba(255, 46, 99, 0.35)";
+            ctx.beginPath();
+            ctx.arc(0, h * 0.5 - 8, 6, 0, Math.PI * 2);
+            ctx.fill();
+          }
+        } else if (isPlayer) {
           ctx.fillStyle = input.down ? "#ff2e63" : "#fb7185";
           ctx.fillRect(-w * 0.35, h * 0.5 - 4, 6, 3);
           ctx.fillRect(w * 0.35 - 6, h * 0.5 - 4, 6, 3);
+          if (input.down) {
+            ctx.fillStyle = "rgba(255, 46, 99, 0.32)";
+            ctx.beginPath();
+            ctx.arc(-w * 0.35 + 3, h * 0.5 - 2.5, 6, 0, Math.PI * 2);
+            ctx.arc(w * 0.35 - 3, h * 0.5 - 2.5, 6, 0, Math.PI * 2);
+            ctx.fill();
+          }
         } else {
-          ctx.fillStyle = isBraking ? "#ff4d6d" : "#dc2626";
+          ctx.fillStyle = isBraking ? "#ff2e63" : "#dc2626";
           ctx.fillRect(-w * 0.35, h * 0.5 - 4, 6, 3);
           ctx.fillRect(w * 0.35 - 6, h * 0.5 - 4, 6, 3);
+          if (isBraking) {
+            ctx.fillStyle = "rgba(255, 46, 99, 0.34)";
+            ctx.beginPath();
+            ctx.arc(-w * 0.35 + 3, h * 0.5 - 2.5, 6.5, 0, Math.PI * 2);
+            ctx.arc(w * 0.35 - 3, h * 0.5 - 2.5, 6.5, 0, Math.PI * 2);
+            ctx.fill();
+            // Center third brake light
+            ctx.fillStyle = "#ff4d6d";
+            ctx.fillRect(-w * 0.14, h * 0.5 - 6, w * 0.28, 2);
+          }
+        }
+
+        // Right turn-signal blinker during highway exit
+        if (isPlayer && gameState === "exiting" && Math.floor(performance.now() / 160) % 2 === 0) {
+          ctx.fillStyle = "#f59e0b";
+          ctx.beginPath();
+          ctx.arc(w * 0.42, -h * 0.44, 3.2, 0, Math.PI * 2);
+          ctx.arc(w * 0.42, h * 0.44, 3.2, 0, Math.PI * 2);
+          ctx.fill();
         }
 
         ctx.restore();
@@ -2095,7 +2431,93 @@
         ctx.fillStyle = "#161d2e";
         ctx.fillRect(roadLeft, 0, roadWidth, stageHeight);
 
-        // Left cyan & right purple road edge lines matching the arcade look
+        // Forward-curving Exit Off-Ramp appears dynamically right where the player exits
+        if (gameState === "exiting" && exitAnim) {
+          const revealT = Math.min(1, exitAnim.elapsed / (exitAnim.duration * 0.26));
+          const easeReveal = 1 - Math.pow(1 - revealT, 3);
+          const rampReach = (stageWidth - roadRight + 95) * easeReveal;
+
+          const rampAnchorY = exitAnim.rampAnchorY;
+          const rampBottomY = rampAnchorY + 135;
+          const rampTopY = rampAnchorY - stageHeight * 0.78;
+
+          ctx.save();
+          ctx.beginPath();
+          ctx.rect(roadRight - 2, 0, stageWidth - roadRight + 2, stageHeight);
+          ctx.clip();
+
+          // Wide ramp asphalt polygon aligned with player's exit path
+          ctx.fillStyle = "#161d2e";
+          ctx.beginPath();
+          ctx.moveTo(roadRight - 2, rampBottomY);
+          ctx.quadraticCurveTo(roadRight + rampReach * 0.35, rampAnchorY + 34, roadRight + rampReach, rampTopY + 135);
+          ctx.lineTo(roadRight + rampReach, rampTopY);
+          ctx.quadraticCurveTo(roadRight + rampReach * 0.2, rampAnchorY - 115, roadRight - 2, rampAnchorY - 210);
+          ctx.closePath();
+          ctx.fill();
+
+          // Dashed center guide line matching vehicle trajectory
+          ctx.strokeStyle = "rgba(148, 163, 184, 0.48)";
+          ctx.lineWidth = 2.5;
+          ctx.setLineDash([16, 18]);
+          ctx.lineDashOffset = -roadScroll;
+          ctx.beginPath();
+          ctx.moveTo(roadRight + 22, rampAnchorY - 18);
+          ctx.quadraticCurveTo(roadRight + rampReach * 0.3, rampAnchorY - 40, roadRight + rampReach, rampTopY + 68);
+          ctx.stroke();
+          ctx.setLineDash([]);
+
+          // Outer green curb / guardrail accent & inner cyan shoulder stripe
+          ctx.strokeStyle = "#10b981";
+          ctx.lineWidth = 3.5;
+          ctx.beginPath();
+          ctx.moveTo(roadRight + 1, rampBottomY);
+          ctx.quadraticCurveTo(roadRight + rampReach * 0.35, rampAnchorY + 34, roadRight + rampReach, rampTopY + 135);
+          ctx.stroke();
+
+          ctx.strokeStyle = "#38bdf8";
+          ctx.lineWidth = 3;
+          ctx.beginPath();
+          ctx.moveTo(roadRight + 1, rampAnchorY - 210);
+          ctx.quadraticCurveTo(roadRight + rampReach * 0.2, rampAnchorY - 115, roadRight + rampReach, rampTopY);
+          ctx.stroke();
+
+          // Animated EXIT chevrons along the wider ramp center
+          const pulse = 0.5 + 0.5 * Math.sin(performance.now() * 0.008);
+          ctx.strokeStyle = `rgba(52, 211, 153, ${0.45 + 0.45 * pulse})`;
+          ctx.lineWidth = 2.6;
+          for (let c = 0; c < 4; c++) {
+            const frac = 0.2 + c * 0.22;
+            const cx = roadRight + rampReach * frac;
+            const cy = (rampAnchorY - 18) + ((rampTopY + 68) - (rampAnchorY - 18)) * frac;
+            ctx.beginPath();
+            ctx.moveTo(cx - 7, cy + 7);
+            ctx.lineTo(cx, cy - 4);
+            ctx.lineTo(cx + 7, cy + 7);
+            ctx.stroke();
+          }
+
+          // Highway green EXIT sign badge
+          if (revealT > 0.35) {
+            const signX = Math.min(stageWidth - 52, roadRight + 8);
+            const signY = Math.max(18, rampAnchorY - 222);
+            ctx.fillStyle = "#065f46";
+            drawRoundedRect(signX, signY, 46, 20, 4);
+            ctx.fill();
+            ctx.strokeStyle = "#6ee7b7";
+            ctx.lineWidth = 1.4;
+            drawRoundedRect(signX, signY, 46, 20, 4);
+            ctx.stroke();
+            ctx.fillStyle = "#ecfdf5";
+            ctx.font = "800 10px Inter, sans-serif";
+            ctx.textAlign = "center";
+            ctx.fillText("EXIT ↗", signX + 23, signY + 13.5);
+          }
+
+          ctx.restore();
+        }
+
+        // Left cyan & right purple road edge lines
         ctx.fillStyle = "#38bdf8";
         ctx.fillRect(roadLeft - 3, 0, 2.5, stageHeight);
         ctx.fillStyle = "#a855f7";
@@ -2139,7 +2561,34 @@
 
         // Traffic Cars
         trafficCars.forEach((car) => {
-          drawCar(car.x, car.y, car.w, car.h, car.body, car.accent, 0, false, car.vehicleType, car.trailerVariant || "box", car.containerStyle || null, car.carriedCar || null, car.carriedCars || null, Boolean(car.hasGlassRoof), Boolean(car.isConvertible), Boolean(car.closedFabricTop), car.convertibleInterior || null, Boolean(car.hasCarTrailer), car.carTrailerType || null, car.carTrailerLen || 0, Boolean(car.isBraking));
+          drawCar(
+            car.x,
+            car.y,
+            car.w,
+            car.h,
+            car.body,
+            car.accent,
+            0,
+            false,
+            car.vehicleType,
+            car.trailerVariant || "box",
+            car.containerStyle || null,
+            car.carriedCar || null,
+            car.carriedCars || null,
+            Boolean(car.hasGlassRoof),
+            Boolean(car.isConvertible),
+            Boolean(car.closedFabricTop),
+            car.convertibleInterior || null,
+            Boolean(car.hasCarTrailer),
+            car.carTrailerType || null,
+            car.carTrailerLen || 0,
+            Boolean(car.isBraking),
+            0,
+            car.wheelSpin || 0,
+            0,
+            car.pitch || 0,
+            0
+          );
         });
 
         // Player Car
@@ -2152,7 +2601,24 @@
           selectedPaint.accent,
           player.tilt,
           true,
-          selectedVehicleType.id
+          selectedVehicleType.id,
+          "box",
+          null,
+          null,
+          null,
+          false,
+          false,
+          false,
+          null,
+          false,
+          null,
+          0,
+          input.down,
+          player.steerAngle,
+          player.wheelSpin,
+          player.roll,
+          player.pitch,
+          player.engineVib
         );
 
         // Particles
@@ -2234,6 +2700,11 @@
       if (startBtn) startBtn.addEventListener("click", startRace);
       if (restartBtn) restartBtn.addEventListener("click", startRace);
       if (menuBtn) menuBtn.addEventListener("click", openMainMenu);
+      if (exitRunBtn) {
+        exitRunBtn.addEventListener("click", () => {
+          beginRunExitAnimation();
+        });
+      }
 
       if (openShopBtn) {
         openShopBtn.addEventListener("click", () => {
